@@ -5,8 +5,10 @@ struct Folder: Codable, Identifiable, Equatable {
     static let defaultID = "more"
     var id: String
     var name: String
-    var apps: [String]          // 记住归属；“更多”不用记，收留所有没归类的 App
+    var apps: [String]          // 记住归属
     var isDefault: Bool { id == Self.defaultID }
+    /// 默认折叠区没改过名时，名称跟随界面语言
+    var title: String { isDefault && name.isEmpty ? L("More", "更多") : name }
 }
 
 struct Config: Codable, Equatable {
@@ -16,7 +18,8 @@ struct Config: Codable, Equatable {
     var magnify = true
     var magnification = 1.7
     var iconSize = 48.0
-    var hideSystemDock = false
+    var hideSystemDock = true
+    var newAppsInDock = false   // 没归类的 App：false 放进“更多”，true 直接显示在 Dock 上
 }
 
 extension Config {
@@ -29,7 +32,10 @@ extension Config {
         magnify = try c.decodeIfPresent(Bool.self, forKey: .magnify) ?? true
         magnification = try c.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.7
         iconSize = try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? 48
-        hideSystemDock = try c.decodeIfPresent(Bool.self, forKey: .hideSystemDock) ?? false
+        hideSystemDock = try c.decodeIfPresent(Bool.self, forKey: .hideSystemDock) ?? true
+        newAppsInDock = try c.decodeIfPresent(Bool.self, forKey: .newAppsInDock) ?? false
+        // 早期版本把默认名称直接存成了“更多”
+        for i in folders.indices where folders[i].isDefault && folders[i].name == "更多" { folders[i].name = "" }
     }
 }
 
@@ -38,6 +44,7 @@ struct AppInfo: Equatable {
     let name: String
     let url: URL
     let running: Bool
+    var launched = Date.distantPast
 }
 
 final class Store: ObservableObject {
@@ -52,6 +59,7 @@ final class Store: ObservableObject {
         }
     }
     @Published private(set) var running: [String: AppInfo] = [:]
+    @Published private(set) var badges: [String: String] = [:]
     var onChange: (() -> Void)?
     private var installed: [String: AppInfo] = [:]
     private var icons: [String: CGImage] = [:]
@@ -64,7 +72,7 @@ final class Store: ObservableObject {
             let tiles = CFPreferencesCopyAppValue("persistent-apps" as CFString, "com.apple.dock" as CFString) as? [[String: Any]] ?? []
             let pinned = tiles.compactMap { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
             let apps = [Self.finder] + pinned.filter { $0 != Self.finder }
-            config = Config(apps: apps, folders: [Folder(id: Folder.defaultID, name: "更多", apps: [])])
+            config = Config(apps: apps, folders: [Folder(id: Folder.defaultID, name: "", apps: [])])
         }
     }
 
@@ -72,10 +80,23 @@ final class Store: ObservableObject {
         var now: [String: AppInfo] = [:]
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isTerminated {
             guard let id = app.bundleIdentifier, let url = app.bundleURL, now[id] == nil else { continue }
-            now[id] = AppInfo(id: id, name: app.localizedName ?? id, url: url, running: true)
+            now[id] = AppInfo(id: id, name: app.localizedName ?? id, url: url, running: true, launched: app.launchDate ?? .distantPast)
         }
         if now != running { running = now; onChange?() }
     }
+
+    func refreshBadges() {
+        DispatchQueue.global(qos: .utility).async {
+            let now = Badges.read()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, now != self.badges else { return }
+                self.badges = now
+                self.onChange?()
+            }
+        }
+    }
+
+    func badge(_ folder: Folder) -> String? { Badges.total(contents(folder).compactMap { badges[$0] }) }
 
     func info(_ id: String) -> AppInfo? {
         if let app = running[id] { return app }
@@ -98,18 +119,20 @@ final class Store: ObservableObject {
 
     // MARK: 归类
 
-    var visibleApps: [String] { config.apps.filter { info($0) != nil } }
+    /// 正在运行、但既没固定也没放进任何折叠区的 App，按打开的先后排列
+    private var unassigned: [String] {
+        let assigned = Set(config.apps + config.folders.flatMap(\.apps))
+        return running.values.filter { !assigned.contains($0.id) }
+            .sorted { ($0.launched, $0.id) < ($1.launched, $1.id) }.map(\.id)
+    }
+
+    /// Dock 上直接显示的 App：固定的，以及（按设置）新打开的
+    var visibleApps: [String] { config.apps.filter { info($0) != nil } + (config.newAppsInDock ? unassigned : []) }
     func folder(_ id: String) -> Folder? { config.folders.first { $0.id == id } }
 
     /// 折叠区里正在运行的 App。空的折叠区不显示。
     func contents(_ folder: Folder) -> [String] {
-        let ids: [String]
-        if folder.isDefault {
-            let assigned = Set(config.apps + config.folders.filter { !$0.isDefault }.flatMap(\.apps))
-            ids = running.keys.filter { !assigned.contains($0) }
-        } else {
-            ids = folder.apps.filter { running[$0] != nil }
-        }
+        let ids = folder.apps.filter { running[$0] != nil } + (folder.isDefault && !config.newAppsInDock ? unassigned : [])
         return ids.sorted { running[$0]!.name.localizedStandardCompare(running[$1]!.name) == .orderedAscending }
     }
 
@@ -130,7 +153,7 @@ final class Store: ObservableObject {
 
     func assign(_ id: String, to folderID: String) {
         var c = detached(id)
-        if let i = c.folders.firstIndex(where: { $0.id == folderID }), !c.folders[i].isDefault { c.folders[i].apps.append(id) }
+        if let i = c.folders.firstIndex(where: { $0.id == folderID }) { c.folders[i].apps.append(id) }
         config = c
     }
 
@@ -169,7 +192,9 @@ final class Store: ObservableObject {
     func quit(_ id: String) { instances(id).forEach { $0.terminate() } }
 }
 
-/// 隐藏系统 Dock：打开自动隐藏，并把弹出延迟调到极长。原值会先存下来，关闭开关或退出时恢复。
+/// 隐藏系统 Dock：打开自动隐藏，并把弹出延迟调到极长。
+/// App 弹跳提醒和调度中心仍会让它露面，所以再关掉弹跳，并把图标缩到最小。
+/// 原值会先存下来，关闭开关或退出时恢复。
 enum SystemDock {
     static var domain = "com.apple.dock"
     static var restart: () -> Void = {
@@ -179,7 +204,10 @@ enum SystemDock {
         try? p.run()
         p.waitUntilExit()
     }
-    private static let hidden: [String: NSNumber] = ["autohide": NSNumber(value: true), "autohide-delay": NSNumber(value: 1000.0)]
+    private static let hidden: [String: NSNumber] = [
+        "autohide": NSNumber(value: true), "autohide-delay": NSNumber(value: 1000.0),
+        "no-bouncing": NSNumber(value: true), "tilesize": NSNumber(value: 1), "magnification": NSNumber(value: false),
+    ]
     private static let backupKey = "systemDockBackup"
 
     static func hide() {

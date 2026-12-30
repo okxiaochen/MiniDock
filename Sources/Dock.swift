@@ -1,6 +1,6 @@
 import AppKit
 
-enum Cell: Hashable { case app(String), folder(String), separator, gap }
+enum Cell: Hashable { case app(String), folder(String), separator, gap, update }
 
 final class Tile {
     let view: IconView
@@ -33,8 +33,12 @@ final class Dock: NSObject {
     let panel: NSPanel
     let root = RootView()
     var menuProvider: ((Cell?, String?) -> NSMenu)?      // (点中的格子, 所在的折叠区)
+    var updateTitle: String? { didSet { if updateTitle != oldValue { wake() } } }   // 有新版本时显示在最右边
+    var onUpdate: (() -> Void)?
     var keepShown = false { didSet { wake() } }          // 设置窗口打开时保持显示
     var mouse: () -> NSPoint = { NSEvent.mouseLocation } // 测试时可替换
+    var buttonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
+    private var lastButtonDown = CACurrentMediaTime()
 
     private let bar = makeGlass(radius: 21)
     private let separator = ShapeView(alpha: 0.22)
@@ -60,6 +64,8 @@ final class Dock: NSObject {
 
     private(set) var openFolder: String?
     private(set) var popup: NSView?
+    private let popupGlass = PanelBackground(radius: 24)
+    private var popupOrigin: CGFloat = 0                 // 折叠区图标的位置，面板从这里展开
     private var popupIDs: [String] = []
     private var popupTiles: [(id: String, view: IconView, label: NSTextField)] = []
     private var popupAlpha: CGFloat = 0
@@ -80,7 +86,8 @@ final class Dock: NSObject {
         root.dock = self
         root.wantsLayer = true
         panel.contentView = root
-        [bar, separator, bubble].forEach(root.addSubview)
+        [popupGlass, bar, separator, bubble].forEach(root.addSubview)
+        popupGlass.isHidden = true
         bubble.isHidden = true
         store.onChange = { [weak self] in self?.storeChanged() }
         screenChanged()
@@ -165,13 +172,16 @@ final class Dock: NSObject {
     private func tick(_ dt: CGFloat, _ now: CFTimeInterval) -> Bool {
         let c = store.config
         let p = localMouse()
+        // 松开鼠标的事件偶尔收不到，不处理的话 Dock 会一直停在按住的状态
+        if buttonDown() || press == nil { lastButtonDown = now }
+        else if now - lastButtonDown > 0.3 { cancelPress() }
         let inside = isInside(p)
         let inPopup = popup?.frame.contains(p) ?? false
         let held = inside || press != nil || drag != nil || menuOpen || openFolder != nil || keepShown
 
         // 自动隐藏：碰到屏幕底边滑出，离开片刻后滑回
         if held || !c.autoHide { lastInside = now; wantShown = true }
-        else if p.y <= 1.5, NSEvent.pressedMouseButtons == 0, p.x > restRange.lowerBound - 30, p.x < restRange.upperBound + 30 {
+        else if p.y <= 1.5, p.y >= -1, NSEvent.pressedMouseButtons == 0, p.x > restRange.lowerBound - 30, p.x < restRange.upperBound + 30 {
             lastInside = now; wantShown = true
         } else if now - lastInside > 0.25 { wantShown = false }
         var busy = c.autoHide && wantShown && !held
@@ -215,6 +225,7 @@ final class Dock: NSObject {
             folders.removeAll { $0 == drag.cell }
             if case .bar(let i) = drag.target { folders.insert(.gap, at: min(i, folders.count)) }
         }
+        if updateTitle != nil { folders.append(.update) }
         return apps + (folders.isEmpty ? [] : [.separator]) + folders
     }
 
@@ -296,13 +307,17 @@ final class Dock: NSObject {
             if case .app(let id) = cell {
                 isRunning = store.running[id] != nil
                 tile.view.image = store.icon(id)
+                tile.view.badge = store.badges[id]
                 if let t0 = tile.bounceStart {
                     let t = now - t0
                     let ending = t.truncatingRemainder(dividingBy: 0.7) < 0.03
                     if (isRunning && t > 0.7 && ending) || t > 12 { tile.bounceStart = nil }
                     else { lift = abs(sin(CGFloat(t) / 0.7 * .pi)) * size * 0.5; busy = true }
                 }
-            } else if case .folder(let id) = cell { tile.view.image = image(forFolder: id) }
+            } else if case .folder(let id) = cell {
+                tile.view.image = image(forFolder: id)
+                tile.view.badge = store.folder(id).flatMap(store.badge)
+            } else if cell == .update { tile.view.image = updateIcon }
 
             let s = size * scales[i] * tile.grow * (1 + 0.16 * tile.highlight)
             tile.view.frame = NSRect(x: tile.x - s / 2, y: base + 8 + lift, width: s, height: s)
@@ -329,7 +344,8 @@ final class Dock: NSObject {
     private func name(_ cell: Cell) -> String {
         switch cell {
         case .app(let id): return store.info(id)?.name ?? id
-        case .folder(let id): return store.folder(id)?.name ?? ""
+        case .folder(let id): return store.folder(id)?.title ?? ""
+        case .update: return updateTitle ?? ""
         default: return ""
         }
     }
@@ -346,10 +362,10 @@ final class Dock: NSObject {
     private func image(forFolder id: String) -> CGImage? {
         guard let folder = store.folder(id) else { return nil }
         let ids = store.contents(folder)
-        let key = ids.prefix(4).joined(separator: ",") + "#\(ids.count)"
+        let key = ids.prefix(4).joined(separator: ",")
         if let cached = folderImages[id], cached.key == key { return cached.image }
-        let dark = root.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let image = folderImage(icons: ids.prefix(4).compactMap { store.icon($0) }, count: ids.count, dark: dark)
+        let dark = root.effectiveAppearance.isDark
+        let image = folderImage(icons: ids.prefix(4).compactMap { store.icon($0) }, dark: dark)
         folderImages[id] = (key, image)
         return image
     }
@@ -358,10 +374,10 @@ final class Dock: NSObject {
         let w = root.bounds.width
         if let drag {
             if drag.target == .none, drag.fromFolder == nil, case .app(let id) = drag.cell, id != Store.finder {
-                bubble.show("移除", x: p.x, y: p.y + 36, maxX: w)
+                bubble.show(L("Remove", "移除"), x: p.x, y: p.y + 36, maxX: w)
             } else if case .folder(let id) = drag.target {
                 if id != openFolder, let tile = tiles[.folder(id)] {
-                    bubble.show("放入“\(name(.folder(id)))”", x: tile.x, y: tile.view.frame.maxY + 10, maxX: w)
+                    bubble.show(L("Add to “\(name(.folder(id)))”", "放入“\(name(.folder(id)))”"), x: tile.x, y: tile.view.frame.maxY + 10, maxX: w)
                 } else { bubble.isHidden = true }
             } else { bubble.isHidden = true }
         } else if inside, openFolder == nil, !menuOpen, shown == 1, let cell = barCell(p), let tile = tiles[cell] {
@@ -389,16 +405,17 @@ final class Dock: NSObject {
         guard let id = openFolder, let folder = store.folder(id) else {
             guard let popup else { return false }
             let busy = approach(&popupAlpha, 0, dt, rate: 24, eps: 0.02)
-            popup.alphaValue = popupAlpha
-            if !busy { popup.removeFromSuperview(); self.popup = nil }
+            placePopup()
+            if !busy { popup.removeFromSuperview(); self.popup = nil; popupGlass.isHidden = true }
             return busy
         }
         let ids = store.contents(folder)
         if ids.isEmpty && drag == nil { openFolder = nil; return true }
         if popup == nil || ids != popupIDs { buildPopup(folder, ids) }
         let busy = approach(&popupAlpha, 1, dt, rate: 22, eps: 0.01)
-        popup?.alphaValue = popupAlpha
+        placePopup()
         for t in popupTiles {
+            t.view.badge = store.badges[t.id]
             t.view.alphaValue = drag?.cell == .app(t.id) ? 0.25 : (press?.cell == .app(t.id) && press?.folder == id ? 0.6 : 1)
         }
         return busy
@@ -410,17 +427,13 @@ final class Dock: NSObject {
         popupIDs = ids
         popupTiles = []
         let cw: CGFloat = 88, ch: CGFloat = 86, pad: CGFloat = 12, titleH: CGFloat = 26, icon: CGFloat = 56
-        let title = NSTextField(labelWithString: folder.name)
-        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        let title = GlassLabel(folder.title, font: .systemFont(ofSize: 13, weight: .semibold))
         title.sizeToFit()
         let cols = min(max(ids.count, 1), 5), rows = max((ids.count + cols - 1) / cols, 1)
         let w = max(CGFloat(cols) * cw, title.frame.width + 12) + pad * 2
         let h = CGFloat(rows) * ch + pad * 2 + titleH
         let center = centers[.folder(folder.id)] ?? root.bounds.midX
         let view = NSView(frame: NSRect(x: min(max(center - w / 2, 8), root.bounds.width - w - 8), y: 5 + barRect.height + 10, width: w, height: h))
-        let glass = makeGlass(radius: 24)
-        glass.frame = view.bounds
-        view.addSubview(glass)
         title.setFrameOrigin(NSPoint(x: (w - title.frame.width) / 2, y: h - pad - 18))
         view.addSubview(title)
         let inset = (w - CGFloat(cols) * cw) / 2
@@ -430,8 +443,7 @@ final class Dock: NSObject {
             tile.image = store.icon(id)
             tile.frame = NSRect(x: x + (cw - icon) / 2, y: y + 24, width: icon, height: icon)
             tile.onPress = { [weak self] in self?.click(.app(id)) }
-            let label = NSTextField(labelWithString: name(.app(id)))
-            label.font = .systemFont(ofSize: 11)
+            let label = GlassLabel(name(.app(id)), font: .systemFont(ofSize: 11))
             label.alignment = .center
             label.lineBreakMode = .byTruncatingTail
             label.frame = NSRect(x: x + 2, y: y + 6, width: cw - 4, height: 16)
@@ -439,9 +451,21 @@ final class Dock: NSObject {
             view.addSubview(label)
             popupTiles.append((id, tile, label))
         }
-        view.alphaValue = popupAlpha
         root.addSubview(view, positioned: .below, relativeTo: bubble)
         popup = view
+        popupOrigin = center
+        placePopup()
+    }
+
+    /// 玻璃从折叠区图标处展开，内容随后淡入
+    private func placePopup() {
+        guard let popup else { return }
+        let to = popup.frame, t = popupAlpha
+        let from = NSRect(x: popupOrigin - 28, y: to.minY, width: 56, height: 48)
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
+        popupGlass.isHidden = false
+        popupGlass.frame = NSRect(x: mix(from.minX, to.minX), y: to.minY, width: mix(from.width, to.width), height: mix(from.height, to.height))
+        popup.alphaValue = max(0, (t - 0.85) / 0.15)
     }
 
     // MARK: 命中
@@ -495,6 +519,12 @@ final class Dock: NSObject {
         wake()
     }
 
+    private func cancelPress() {
+        drag?.view.removeFromSuperview()
+        drag = nil
+        press = nil
+    }
+
     private func click(_ cell: Cell) {
         switch cell {
         case .app(let id):
@@ -502,6 +532,7 @@ final class Dock: NSObject {
             closeFolder()
             store.open(id)
         case .folder(let id): toggleFolder(id)
+        case .update: onUpdate?()
         default: break
         }
         wake()

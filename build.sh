@@ -1,20 +1,29 @@
 #!/bin/zsh
+# 编译 MiniDock.app。可用环境变量：OUT（输出位置）、VERSION、BUNDLE_ID、SIGN_IDENTITY
 set -e
 cd "$(dirname "$0")"
-A=MiniDock.app/Contents
-mkdir -p $A/MacOS
-swiftc -swift-version 5 -O -target arm64-apple-macosx14.0 Sources/*.swift -o $A/MacOS/MiniDock
-cat > $A/Info.plist <<'P'
+OUT=${OUT:-MiniDock.app}
+VERSION=${VERSION:-$(cat VERSION)}
+BUNDLE_ID=${BUNDLE_ID:-io.github.okxiaochen.minidock}
+A="$OUT/Contents"
+mkdir -p "$A/MacOS" "$A/Resources"
+swiftc -swift-version 5 -O -target arm64-apple-macosx14.0 Sources/*.swift -o "$A/MacOS/MiniDock"
+cp Resources/AppIcon.icns "$A/Resources/"
+cat > "$A/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>io.github.okxiaochen.minidock</string>
+<key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
 <key>CFBundleName</key><string>MiniDock</string>
 <key>CFBundleExecutable</key><string>MiniDock</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
+<key>CFBundleVersion</key><string>$VERSION</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>LSUIElement</key><true/>
 </dict></plist>
 P
-codesign --force -s - MiniDock.app
+codesign --force -s "${SIGN_IDENTITY:--}" "$OUT"

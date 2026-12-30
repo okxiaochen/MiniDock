@@ -3,37 +3,78 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject var store: Store
+    @ObservedObject var updater: Updater
     let actions: AppDelegate
     @State private var login = LoginItem.enabled
 
     var body: some View {
         Form {
-            Section("外观") {
-                Toggle("自动隐藏", isOn: $store.config.autoHide)
-                LabeledContent("图标大小") { Slider(value: $store.config.iconSize, in: 32...80) }
-                Toggle("鼠标经过时放大", isOn: $store.config.magnify)
+            Section(L("Appearance", "外观")) {
+                Toggle(L("Automatically hide and show", "自动隐藏"), isOn: $store.config.autoHide)
+                sizeSlider(L("Icon size", "图标大小"), $store.config.iconSize, 32...80)
+                Toggle(L("Enlarge icons on hover", "鼠标经过时放大图标"), isOn: $store.config.magnify)
                 if store.config.magnify {
-                    LabeledContent("放大程度") { Slider(value: $store.config.magnification, in: 1.2...2.4) }
+                    sizeSlider(L("Size when enlarged", "放大到多大"), $store.config.magnification, 1.2...2.4)
                 }
             }
-            Section("系统") {
+            Section(L("System", "系统")) {
                 Toggle(isOn: Binding(get: { store.config.hideSystemDock }, set: { actions.setHideSystemDock($0) })) {
-                    Text("隐藏系统 Dock")
-                    Text("关闭开关或退出 MiniDock 时，会恢复原来的设置")
+                    Text(L("Hide the system Dock", "隐藏系统 Dock"))
+                    Text(L("Your original Dock settings come back when you turn this off or quit MiniDock", "关闭开关或退出 MiniDock 时，会恢复原来的设置"))
                 }
-                Toggle("登录时启动", isOn: Binding(get: { login }, set: { actions.setLogin($0); login = LoginItem.enabled }))
+                Toggle(L("Open at login", "登录时启动"), isOn: Binding(get: { login }, set: { actions.setLogin($0); login = LoginItem.enabled }))
             }
             Section {
+                Picker(L("New apps appear in", "新打开的 App 出现在"), selection: $store.config.newAppsInDock) {
+                    Text(store.folder(Folder.defaultID)?.title ?? L("More", "更多")).tag(false)
+                    Text("Dock").tag(true)
+                }
                 ForEach($store.config.folders) { $folder in FolderRow(store: store, folder: $folder) }
-                Button("新建折叠区…") { actions.promptNewFolder() }
+                Button(L("New Folder…", "新建折叠区…")) { actions.promptNewFolder() }
             } header: {
-                Text("折叠区")
+                Text(L("Folders", "折叠区"))
             } footer: {
-                Text("App 打开后会自动出现在所属的折叠区；里面没有正在运行的 App 时，折叠区会隐藏。").foregroundStyle(.secondary)
+                Text(L("Apps appear in their folder when they open. A folder hides while none of its apps are running.", "App 打开后会自动出现在所属的折叠区；里面没有正在运行的 App 时，折叠区会隐藏。")).foregroundStyle(.secondary)
+            }
+            Section(L("Updates", "更新")) {
+                LabeledContent {
+                    if updater.available != nil {
+                        Button(L("Update…", "更新…")) { actions.offerUpdate() }
+                    } else {
+                        Button(L("Check Now", "立即检查")) { Task { await updater.check() } }
+                            .disabled(updater.state == .checking || updater.state == .installing)
+                    }
+                } label: {
+                    Text("MiniDock \(updater.current.description)")
+                    if let status { Text(status) }
+                }
+                Toggle(L("Check for updates automatically", "自动检查更新"), isOn: $updater.automatic)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 560)
+        .frame(width: 460, height: 600)
+    }
+
+    private var status: String? {
+        switch updater.state {
+        case .idle: return nil
+        case .checking: return L("Checking…", "正在检查…")
+        case .upToDate: return L("You have the latest version", "已经是最新版本")
+        case .available(let release): return L("Version \(release.version) is available", "有新版本 \(release.version)")
+        case .installing: return L("Downloading and installing…", "正在下载并安装…")
+        case .failed(let reason): return reason
+        }
+    }
+
+    private func sizeSlider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                Image(systemName: "app.fill").font(.system(size: 9)).foregroundStyle(.tertiary)
+                Slider(value: value, in: range).labelsHidden()
+                Image(systemName: "app.fill").font(.system(size: 16)).foregroundStyle(.tertiary)
+            }
+            .frame(width: 210)
+        }
     }
 }
 
@@ -43,25 +84,35 @@ struct FolderRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                TextField("名称", text: $folder.name).labelsHidden().textFieldStyle(.roundedBorder)
+            HStack(spacing: 10) {
+                Image(systemName: "folder").foregroundStyle(.secondary)
+                if folder.isDefault {
+                    Text(folder.title).fontWeight(.semibold)
+                    Spacer()
+                } else {
+                    TextField(L("Name", "名称"), text: $folder.name).labelsHidden().textFieldStyle(.plain).fontWeight(.semibold)
+                        .help(L("Click to rename", "点击改名"))
+                }
+                if !folder.isDefault || store.config.newAppsInDock {
+                    Button(action: addApps) { Image(systemName: "plus") }.help(L("Add apps", "添加 App"))
+                }
                 if !folder.isDefault {
-                    Button("添加 App…", action: addApps)
-                    Button(role: .destructive) { store.deleteFolder(folder.id) } label: { Image(systemName: "trash") }
-                        .help("删除折叠区，里面的 App 会回到“更多”")
+                    Button { store.deleteFolder(folder.id) } label: { Image(systemName: "trash") }
+                        .help(L("Delete this folder. Its apps go back to More.", "删除折叠区，里面的 App 会回到“更多”"))
                 }
             }
-            if folder.isDefault {
-                Text("收留所有没有归类的 App").font(.caption).foregroundStyle(.secondary)
+            .buttonStyle(.borderless)
+            if folder.isDefault && !store.config.newAppsInDock {
+                Text(L("Holds every running app that isn’t in another folder", "收留所有没有归类的 App")).font(.caption).foregroundStyle(.secondary)
             } else if folder.apps.isEmpty {
-                Text("还没有 App。可以在这里添加，或把图标拖进去。").font(.caption).foregroundStyle(.secondary)
+                Text(L("No apps yet. Add them here, or drag icons into the folder.", "还没有 App。可以在这里添加，或把图标拖进去。")).font(.caption).foregroundStyle(.secondary)
             } else {
                 ForEach(folder.apps, id: \.self) { id in
                     HStack(spacing: 6) {
                         if let icon = store.icon(id) { Image(decorative: icon, scale: 1).resizable().frame(width: 20, height: 20) }
                         Text(store.info(id)?.name ?? id)
                         Spacer()
-                        Button { store.unassign(id) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help("移出折叠区")
+                        Button { store.unassign(id) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help(L("Remove from folder", "移出折叠区"))
                     }
                 }
             }

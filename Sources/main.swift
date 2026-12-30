@@ -15,6 +15,7 @@ final class MenuItem: NSMenuItem {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let store = Store()
+    let updater = Updater()
     var dock: Dock!
     var settings: NSWindow?
     private var observers: [Any] = []
@@ -25,14 +26,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         dock = Dock(store: store)
         dock.menuProvider = { [weak self] in self?.menu($0, in: $1) ?? NSMenu() }
 
+        updater.onChange = { [weak self] in
+            guard let self else { return }
+            self.dock.updateTitle = self.updater.available.map { L("Update to MiniDock \($0.version)", "更新到 MiniDock \($0.version)") }
+        }
+        dock.onUpdate = { [weak self] in self?.offerUpdate() }
+        Task { await updater.checkInBackground() }
+        let updatePoll = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
+            Task { await self?.updater.checkInBackground() }
+        }
+        updatePoll.tolerance = 300
+
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
                      NSWorkspace.didActivateApplicationNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.store.refresh() })
         }
+        // 用 ⌘Tab 等方式切换 App 时，收起打开着的折叠区
+        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.dock.closeFolder()
+        })
         // 有些 App 运行中才切换“是否显示在 Dock”，没有通知，低频补查
         let poll = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.store.refresh() }
         poll.tolerance = 2
+        store.refreshBadges()
+        let badgePoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.store.refreshBadges() }
+        badgePoll.tolerance = 1
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in self?.dock.screenChanged() })
         // 被 kill 时也走正常退出，保证系统 Dock 能恢复
@@ -55,51 +74,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         switch cell {
         case .app(let id):
-            if folder != nil { menu.addItem(MenuItem("放到常用") { [self] in store.pin(id) }) }
-            let move = NSMenuItem(title: "移到折叠区", action: nil, keyEquivalent: "")
+            let pinned = store.config.apps.contains(id)
+            if !pinned { menu.addItem(MenuItem(L("Keep in Dock", "放到常用")) { [self] in store.pin(id) }) }
+            let move = NSMenuItem(title: L("Move to Folder", "移到折叠区"), action: nil, keyEquivalent: "")
             let sub = NSMenu()
             for f in store.config.folders {
-                sub.addItem(MenuItem(f.name, on: f.id == folder) { [self] in store.assign(id, to: f.id) })
+                sub.addItem(MenuItem(f.title, on: f.id == folder) { [self] in store.assign(id, to: f.id) })
             }
             sub.addItem(.separator())
-            sub.addItem(MenuItem("新建折叠区…") { [self] in promptNewFolder(adding: id) })
+            sub.addItem(MenuItem(L("New Folder…", "新建折叠区…")) { [self] in promptNewFolder(adding: id) })
             move.submenu = sub
             menu.addItem(move)
-            if folder == nil, id != Store.finder { menu.addItem(MenuItem("从常用中移除") { [self] in store.unassign(id) }) }
+            if pinned, id != Store.finder { menu.addItem(MenuItem(L("Remove from Dock", "从常用中移除")) { [self] in store.unassign(id) }) }
             if store.running[id] != nil {
                 menu.addItem(.separator())
-                menu.addItem(MenuItem("隐藏窗口") { [self] in store.hide(id) })
-                if id != Store.finder { menu.addItem(MenuItem("退出") { [self] in store.quit(id) }) }
+                menu.addItem(MenuItem(L("Hide", "隐藏窗口")) { [self] in store.hide(id) })
+                if id != Store.finder { menu.addItem(MenuItem(L("Quit", "退出")) { [self] in store.quit(id) }) }
             } else {
                 menu.addItem(.separator())
-                menu.addItem(MenuItem("打开") { [self] in store.open(id) })
+                menu.addItem(MenuItem(L("Open", "打开")) { [self] in store.open(id) })
             }
             return menu
         case .folder(let id):
             guard let f = store.folder(id) else { break }
-            menu.addItem(MenuItem("重命名…") { [self] in
-                if let name = ask("重命名折叠区", value: f.name), let i = store.config.folders.firstIndex(where: { $0.id == id }) {
+            menu.addItem(MenuItem(L("Rename…", "重命名…")) { [self] in
+                if let name = ask(L("Rename Folder", "重命名折叠区"), value: f.title), let i = store.config.folders.firstIndex(where: { $0.id == id }) {
                     store.config.folders[i].name = name
                 }
             })
-            if !f.isDefault { menu.addItem(MenuItem("删除折叠区") { [self] in store.deleteFolder(id) }) }
+            if !f.isDefault { menu.addItem(MenuItem(L("Delete Folder", "删除折叠区")) { [self] in store.deleteFolder(id) }) }
             menu.addItem(.separator())
         default: break
         }
+        if let release = updater.available {
+            menu.addItem(MenuItem(L("Update to \(release.version)…", "更新到 \(release.version)…")) { [self] in offerUpdate() })
+            menu.addItem(.separator())
+        }
         let c = store.config
-        menu.addItem(MenuItem("自动隐藏", on: c.autoHide) { [self] in store.config.autoHide.toggle() })
-        menu.addItem(MenuItem("鼠标经过时放大", on: c.magnify) { [self] in store.config.magnify.toggle() })
-        menu.addItem(MenuItem("隐藏系统 Dock", on: c.hideSystemDock) { [self] in setHideSystemDock(!c.hideSystemDock) })
-        menu.addItem(MenuItem("登录时启动", on: LoginItem.enabled) { [self] in setLogin(!LoginItem.enabled) })
+        menu.addItem(MenuItem(L("Automatically Hide and Show", "自动隐藏"), on: c.autoHide) { [self] in store.config.autoHide.toggle() })
+        menu.addItem(MenuItem(L("Enlarge Icons on Hover", "鼠标经过时放大图标"), on: c.magnify) { [self] in store.config.magnify.toggle() })
+        menu.addItem(MenuItem(L("Hide the System Dock", "隐藏系统 Dock"), on: c.hideSystemDock) { [self] in setHideSystemDock(!c.hideSystemDock) })
+        menu.addItem(MenuItem(L("Open at Login", "登录时启动"), on: LoginItem.enabled) { [self] in setLogin(!LoginItem.enabled) })
         menu.addItem(.separator())
-        menu.addItem(MenuItem("新建折叠区…") { [self] in promptNewFolder() })
-        menu.addItem(MenuItem("设置…") { [self] in showSettings() })
+        menu.addItem(MenuItem(L("New Folder…", "新建折叠区…")) { [self] in promptNewFolder() })
+        menu.addItem(MenuItem(L("Settings…", "设置…")) { [self] in showSettings() })
         menu.addItem(.separator())
-        menu.addItem(MenuItem("退出 MiniDock") { NSApp.terminate(nil) })
+        menu.addItem(MenuItem(L("Quit MiniDock", "退出 MiniDock")) { NSApp.terminate(nil) })
         return menu
     }
 
     // MARK: 动作
+
+    func offerUpdate() {
+        guard let release = updater.available else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = L("MiniDock \(release.version) is available", "MiniDock \(release.version) 可以更新了")
+        let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "**", with: "")
+        alert.informativeText = L("You have \(updater.current).", "你现在用的是 \(updater.current)。") + "\n\n" + String(notes.prefix(900))
+        alert.addButton(withTitle: L("Update and Reopen", "更新并重新打开"))
+        alert.addButton(withTitle: L("Later", "以后再说"))
+        alert.addButton(withTitle: L("Skip This Version", "跳过这个版本"))
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            Task { @MainActor in
+                await updater.install(release)
+                if case .failed(let reason) = updater.state { showError(L("Couldn’t update MiniDock", "没能更新 MiniDock"), reason) }
+            }
+        case .alertThirdButtonReturn: updater.skip(release)
+        default: break
+        }
+    }
+
+    private func showError(_ title: String, _ detail: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
+    }
 
     func setHideSystemDock(_ on: Bool) {
         store.config.hideSystemDock = on
@@ -108,16 +161,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func setLogin(_ on: Bool) {
         do { try LoginItem.set(on) } catch {
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            alert.messageText = "没能更改登录启动"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
+            showError(L("Couldn’t change the login setting", "没能更改登录启动"), error.localizedDescription)
         }
     }
 
     func promptNewFolder(adding app: String? = nil) {
-        guard let name = ask("新建折叠区", value: "") else { return }
+        guard let name = ask(L("New Folder", "新建折叠区"), value: "") else { return }
         let id = store.addFolder(name)
         if let app { store.assign(app, to: id) }
     }
@@ -126,11 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = title
-        alert.addButton(withTitle: "好")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("OK", "好"))
+        alert.addButton(withTitle: L("Cancel", "取消"))
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 230, height: 24))
         field.stringValue = value
-        field.placeholderString = "例如：开发"
+        field.placeholderString = L("For example, Work", "例如：开发")
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
@@ -140,19 +189,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func showSettings() {
         if settings == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, actions: self)))
-            w.title = "MiniDock 设置"
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, updater: updater, actions: self)))
+            w.title = L("MiniDock Settings", "MiniDock 设置")
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.delegate = self
-            w.center()
+            // 先让内容定好大小再居中，否则窗口随后变大，位置会偏
+            w.layoutIfNeeded()
+            if let content = w.contentView { w.setContentSize(content.fittingSize) }
+            if let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+                w.setFrameOrigin(NSPoint(x: (area.midX - w.frame.width / 2).rounded(), y: (area.midY - w.frame.height / 2).rounded()))
+            }
             settings = w
         }
-        dock.keepShown = true
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
+        settings?.makeFirstResponder(nil)      // 不要一打开就选中输入框
     }
 
+    // 只在设置窗口处于最前时保持显示，方便预览；切到别的 App 就恢复自动隐藏
+    func windowDidBecomeKey(_ note: Notification) { dock.keepShown = true }
+    func windowDidResignKey(_ note: Notification) { dock.keepShown = false }
     func windowWillClose(_ note: Notification) { dock.keepShown = false; settings = nil }
 }
 

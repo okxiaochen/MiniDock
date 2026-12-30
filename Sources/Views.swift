@@ -1,10 +1,14 @@
 import AppKit
 
+private let glassType = NSClassFromString("NSGlassEffectView") as? NSView.Type
+
 /// macOS 26 用系统的 Liquid Glass，旧系统用毛玻璃
 func makeGlass(radius: CGFloat) -> NSView {
-    if let type = NSClassFromString("NSGlassEffectView") as? NSView.Type {
-        let view = type.init(frame: .zero)
+    if let glassType {
+        let view = glassType.init(frame: .zero)
         view.setValue(radius, forKey: "cornerRadius")
+        // 固定跟随系统深浅色；否则玻璃会随背景变暗变亮，而上面的文字和圆点不会跟着变
+        if glassType.instancesRespond(to: Selector(("set_adaptiveAppearance:"))) { view.setValue(1, forKey: "_adaptiveAppearance") }
         return view
     }
     let view = NSVisualEffectView()
@@ -23,15 +27,133 @@ func makeGlass(radius: CGFloat) -> NSView {
     return view
 }
 
+/// 折叠区面板的玻璃。公开的默认样式面积一大就发白，所以用系统小组件的材质，它会透出更多背后的颜色。
+/// 材质编号没有公开，系统不支持时退回公开的 clear 样式。
+private func makePanelGlass(radius: CGFloat) -> NSView {
+    let view = makeGlass(radius: radius)
+    guard let glassType else { return view }
+    if glassType.instancesRespond(to: Selector(("set_variant:"))) {
+        view.setValue(4, forKey: "_variant")
+        view.setValue(Scrim(radius: radius, light: 0.12, dark: 0.3), forKey: "contentView")
+    } else {
+        view.setValue(1, forKey: "style")      // NSGlassEffectView.Style.clear
+        view.setValue(Scrim(radius: radius), forKey: "contentView")
+    }
+    return view
+}
+
+/// 面板背景：柔和的外阴影 + 玻璃 + 极细的描边
+final class PanelBackground: NSView {
+    private let radius: CGFloat
+    private let glass: NSView
+    private let shadowLayer = CALayer(), shadowMask = CAShapeLayer(), rim = CAShapeLayer()
+
+    init(radius: CGFloat) {
+        self.radius = radius
+        glass = makePanelGlass(radius: radius)
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        shadowLayer.shadowColor = .black
+        shadowLayer.shadowOpacity = 0.2
+        shadowLayer.shadowRadius = 16
+        shadowLayer.shadowOffset = CGSize(width: 0, height: -5)
+        shadowMask.fillRule = .evenOdd         // 阴影只画在外面，不弄脏玻璃
+        shadowLayer.mask = shadowMask
+        layer?.addSublayer(shadowLayer)
+        addSubview(glass)
+        let edge = NSView()
+        edge.wantsLayer = true
+        edge.layer?.addSublayer(rim)
+        addSubview(edge)
+        rim.fillColor = nil
+        rim.lineWidth = 0.5
+        updateRim()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateRim() }
+    private func updateRim() {
+        rim.strokeColor = effectiveAppearance.isDark ? CGColor(gray: 1, alpha: 0.22) : CGColor(gray: 0, alpha: 0.1)
+    }
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        glass.frame = bounds
+        let r = min(radius, size.width / 2, size.height / 2)
+        let path = CGPath(roundedRect: bounds, cornerWidth: r, cornerHeight: r, transform: nil)
+        shadowLayer.shadowPath = path
+        let outside = CGMutablePath()
+        outside.addRect(bounds.insetBy(dx: -60, dy: -60))
+        outside.addPath(path)
+        shadowMask.path = outside
+        rim.path = CGPath(roundedRect: bounds.insetBy(dx: 0.25, dy: 0.25), cornerWidth: r, cornerHeight: r, transform: nil)
+    }
+}
+
+/// 玻璃上的一层淡底色：背后内容与深浅色模式相反时，文字也看得清
+private final class Scrim: NSView {
+    private let radius: CGFloat, light: CGFloat, dark: CGFloat
+    init(radius: CGFloat, light: CGFloat = 0.26, dark: CGFloat = 0.42) {
+        self.radius = radius; self.light = light; self.dark = dark
+        super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); needsDisplay = true }
+    override func draw(_ dirtyRect: NSRect) {
+        (effectiveAppearance.isDark ? NSColor(white: 0.1, alpha: dark) : NSColor(white: 1, alpha: light)).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+    }
+}
+
+extension NSAppearance {
+    var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+}
+
+/// 玻璃上的文字：带一圈反色柔光，背后颜色接近时也能看清
+final class GlassLabel: NSTextField {
+    convenience init(_ text: String, font: NSFont) {
+        self.init(labelWithString: text)
+        self.font = font
+        wantsLayer = true
+        updateGlow()
+    }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateGlow() }
+    private func updateGlow() {
+        let glow = NSShadow()
+        glow.shadowColor = effectiveAppearance.isDark ? NSColor(white: 0, alpha: 0.8) : NSColor(white: 1, alpha: 0.7)
+        glow.shadowBlurRadius = 3
+        shadow = glow
+    }
+}
+
 final class IconView: NSView {
     var onPress: (() -> Void)?
     var image: CGImage? { didSet { if image !== oldValue { layer?.contents = image } } }
+    private let badgeView = BadgeView()
+    var badge: String? {
+        didSet {
+            guard badge != oldValue else { return }
+            badgeView.isHidden = badge == nil
+            badgeView.text = badge ?? ""
+            setAccessibilityValue(badge)
+            placeBadge()
+        }
+    }
+    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); placeBadge() }
+    private func placeBadge() {
+        guard let badge else { return }
+        let h = bounds.width * 0.36, w = BadgeView.width(badge, height: h)
+        badgeView.frame = NSRect(x: bounds.width - w + h * 0.06, y: bounds.height - h + h * 0.06, width: w, height: h)
+    }
 
     init(label: String) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.contentsGravity = .resizeAspect
         layer?.minificationFilter = .trilinear
+        layer?.masksToBounds = false
+        badgeView.isHidden = true
+        addSubview(badgeView)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(label)
@@ -75,8 +197,8 @@ final class Bubble: NSView {
     }
 }
 
-/// 折叠区图标：前四个 App 的缩略图和数量
-func folderImage(icons: [CGImage], count: Int, dark: Bool) -> CGImage? {
+/// 折叠区图标：前四个 App 的缩略图
+func folderImage(icons: [CGImage], dark: Bool) -> CGImage? {
     let n: CGFloat = 256
     guard let ctx = CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0,
                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -85,27 +207,29 @@ func folderImage(icons: [CGImage], count: Int, dark: Bool) -> CGImage? {
     defer { NSGraphicsContext.current = previous }
     let box = CGRect(x: 0, y: 0, width: n, height: n).insetBy(dx: 25, dy: 25)     // 与 App 图标自带的留白一致
     let path = NSBezierPath(roundedRect: box, xRadius: 47, yRadius: 47)
-    (dark ? NSColor(white: 1, alpha: 0.2) : NSColor(white: 0, alpha: 0.14)).setFill()
+    (dark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.07)).setFill()
     path.fill()
-    (dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 1, alpha: 0.45)).setStroke()
-    path.lineWidth = 3
+    (dark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.1)).setStroke()
+    path.lineWidth = 2
     path.stroke()
     ctx.interpolationQuality = .high
-    let s: CGFloat = 88
+    let s: CGFloat = 86
     for (i, icon) in icons.prefix(4).enumerated() {
-        let x = i % 2 == 0 ? n / 2 - s - 1 : n / 2 + 1
-        let y = i < 2 ? n / 2 + 1 : n / 2 - s - 1
+        let x = i % 2 == 0 ? n / 2 - s - 3 : n / 2 + 3
+        let y = i < 2 ? n / 2 + 3 : n / 2 - s - 3
         ctx.draw(icon, in: CGRect(x: x, y: y, width: s, height: s))
-    }
-    if count > 0 {
-        let text = NSAttributedString(string: "\(count)", attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 48, weight: .semibold), .foregroundColor: dark ? NSColor.white : NSColor.black])
-        let size = text.size()
-        let w = max(size.width + 30, 66)
-        let pill = CGRect(x: n - w - 2, y: n - 70, width: w, height: 66)
-        (dark ? NSColor(white: 0.3, alpha: 1) : .white).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 33, yRadius: 33).fill()
-        text.draw(at: NSPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2))
     }
     return ctx.makeImage()
 }
+
+/// 有新版本时显示的图标
+let updateIcon: CGImage? = {
+    let config = NSImage.SymbolConfiguration(pointSize: 100, weight: .medium)
+        .applying(.init(paletteColors: [.white, .systemBlue]))
+    let symbol = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config)
+    let image = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
+        symbol?.draw(in: rect.insetBy(dx: 34, dy: 34))
+        return true
+    }
+    return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+}()
