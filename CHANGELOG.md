@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-30
+
 The first packaged release of MiniDock.
 
 - Running apps you haven’t pinned are collected in folders that remember their apps.
