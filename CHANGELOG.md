@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Clicking an app in a folder now opens it even if the pointer moves slightly during the click.
+- Clicks no longer fall through the gap between the Dock and an open folder.
+
+中文：
+
+- 点击折叠区里的 App 时，即使鼠标稍微移动，也能正常打开。
+- 点击 Dock 和展开的折叠区之间的空隙，不会再落到后面的窗口上。
+
 ## 0.4.0 — 2026-12-30
 
 The first packaged release of MiniDock.

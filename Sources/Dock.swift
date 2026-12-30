@@ -59,6 +59,7 @@ final class Dock: NSObject {
     private var magnetX: CGFloat = 0
     private var menuOpen = false
     private var press: (cell: Cell, folder: String?, start: NSPoint)?
+    private var folderAtPress: String?                   // 按下鼠标时展开着的折叠区
     private(set) var drag: Drag?
     private var droppedAt: (Cell, CGFloat)?
 
@@ -176,7 +177,8 @@ final class Dock: NSObject {
         if buttonDown() || press == nil { lastButtonDown = now }
         else if now - lastButtonDown > 0.3 { cancelPress() }
         let inside = isInside(p)
-        let inPopup = popup?.frame.contains(p) ?? false
+        // 把面板和 Dock 之间的空隙也算进来，否则移过去时点击会落到后面的窗口上
+        let inPopup = popup.map { $0.frame.union(NSRect(x: $0.frame.minX, y: barRect.maxY, width: $0.frame.width, height: 1)).contains(p) } ?? false
         let held = inside || press != nil || drag != nil || menuOpen || openFolder != nil || keepShown
 
         // 自动隐藏：碰到屏幕底边滑出，离开片刻后滑回
@@ -492,6 +494,7 @@ final class Dock: NSObject {
 
     func mouseDown(_ p: NSPoint, _ event: NSEvent) {
         if event.modifierFlags.contains(.control) { showMenu(event); return }
+        folderAtPress = openFolder
         if let (cell, folder) = hit(p) { press = (cell, folder, p) }
         else if popup?.frame.contains(p) != true { closeFolder() }
         wake()
@@ -514,9 +517,21 @@ final class Dock: NSObject {
     func mouseUp(_ p: NSPoint) {
         let pressed = press
         press = nil
-        if drag != nil { updateDrag(p); drop(p) }
+        if drag != nil, let pressed, isClick(pressed, p) {
+            cancelPress()
+            // 拖起折叠区图标时已经把它收起了，别再展开
+            if case .folder(let id) = pressed.cell, folderAtPress == id { return wake() }
+            click(pressed.cell)
+        } else if drag != nil { updateDrag(p); drop(p) }
         else if let pressed, let now = hit(p), now.0 == pressed.cell, now.1 == pressed.folder { click(pressed.cell) }
         wake()
+    }
+
+    /// 点击时手稍微一动就会被当成拖动。松手时几乎没离开原处，或仍在折叠区里的同一个图标上，都算点击。
+    private func isClick(_ pressed: (cell: Cell, folder: String?, start: NSPoint), _ p: NSPoint) -> Bool {
+        if hypot(p.x - pressed.start.x, p.y - pressed.start.y) < 14 { return true }
+        guard let folder = pressed.folder, let now = hit(p) else { return false }
+        return now.0 == pressed.cell && now.1 == folder
     }
 
     private func cancelPress() {
