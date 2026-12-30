@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-30
+
 - Clicking an app in a folder now opens it even if the pointer moves slightly during the click.
 - Clicks no longer fall through the gap between the Dock and an open folder.
 
