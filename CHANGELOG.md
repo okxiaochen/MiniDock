@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.2 — 2026-12-31
+
 - A folder’s icon now shows the apps with notifications first, each marked with a red dot.
 
 中文：
