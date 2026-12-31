@@ -25,10 +25,13 @@ enum Badges {
         return result
     }
 
+    /// 角标上的数量；“•”这类非数字提醒算 0
+    static func count(_ label: String) -> Int { Int(label.filter(\.isNumber)) ?? 0 }
+
     /// 折叠区的角标：数字相加；只有“•”这类非数字提醒时显示圆点
     static func total(_ labels: [String]) -> String? {
         guard !labels.isEmpty else { return nil }
-        let sum = labels.compactMap { Int($0.filter(\.isNumber)) }.reduce(0, +)
+        let sum = labels.map(count).reduce(0, +)
         return sum > 0 ? "\(sum)" : "•"
     }
 }

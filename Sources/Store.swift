@@ -98,6 +98,12 @@ final class Store: ObservableObject {
 
     func badge(_ folder: Folder) -> String? { Badges.total(contents(folder).compactMap { badges[$0] }) }
 
+    /// 折叠区缩略图里显示的四个 App：有通知的排前面，数量多的更靠前，其余保持原来的顺序
+    func thumbnail(_ folder: Folder) -> [(id: String, badged: Bool)] {
+        let ranked = contents(folder).enumerated().map { (i, id) in (i: i, id: id, count: badges[id].map(Badges.count) ?? -1) }
+        return ranked.sorted { $0.count != $1.count ? $0.count > $1.count : $0.i < $1.i }.prefix(4).map { ($0.id, $0.count >= 0) }
+    }
+
     func info(_ id: String) -> AppInfo? {
         if let app = running[id] { return app }
         if let app = installed[id] { return app }

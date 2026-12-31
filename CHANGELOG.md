@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A folder’s icon now shows the apps with notifications first, each marked with a red dot.
+
+中文：
+
+- 折叠区图标会优先显示有通知的 App，并用红点标出。
+
 ## 0.4.1 — 2026-12-30
 
 - Clicking an app in a folder now opens it even if the pointer moves slightly during the click.

@@ -363,11 +363,11 @@ final class Dock: NSObject {
 
     private func image(forFolder id: String) -> CGImage? {
         guard let folder = store.folder(id) else { return nil }
-        let ids = store.contents(folder)
-        let key = ids.prefix(4).joined(separator: ",")
+        let apps = store.thumbnail(folder).compactMap { app in store.icon(app.id).map { (id: app.id, icon: $0, badged: app.badged) } }
+        let key = apps.map { $0.id + ($0.badged ? "*" : "") }.joined(separator: ",")
         if let cached = folderImages[id], cached.key == key { return cached.image }
         let dark = root.effectiveAppearance.isDark
-        let image = folderImage(icons: ids.prefix(4).compactMap { store.icon($0) }, dark: dark)
+        let image = folderImage(icons: apps.map { ($0.icon, $0.badged) }, dark: dark)
         folderImages[id] = (key, image)
         return image
     }

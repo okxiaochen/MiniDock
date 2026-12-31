@@ -197,8 +197,8 @@ final class Bubble: NSView {
     }
 }
 
-/// 折叠区图标：前四个 App 的缩略图
-func folderImage(icons: [CGImage], dark: Bool) -> CGImage? {
+/// 折叠区图标：四个 App 的缩略图，有通知的带红点
+func folderImage(icons: [(image: CGImage, badged: Bool)], dark: Bool) -> CGImage? {
     let n: CGFloat = 256
     guard let ctx = CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0,
                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -214,10 +214,19 @@ func folderImage(icons: [CGImage], dark: Bool) -> CGImage? {
     path.stroke()
     ctx.interpolationQuality = .high
     let s: CGFloat = 86
-    for (i, icon) in icons.prefix(4).enumerated() {
+    // 有通知时，总数角标会盖住右上角，所以那一格最后才用
+    let slots = icons.contains { $0.badged } ? [0, 2, 3, 1] : [0, 1, 2, 3]
+    for (icon, i) in zip(icons, slots) {
         let x = i % 2 == 0 ? n / 2 - s - 3 : n / 2 + 3
         let y = i < 2 ? n / 2 + 3 : n / 2 - s - 3
-        ctx.draw(icon, in: CGRect(x: x, y: y, width: s, height: s))
+        ctx.draw(icon.image, in: CGRect(x: x, y: y, width: s, height: s))
+        guard icon.badged else { continue }
+        let dot = CGRect(x: x + s - 33, y: y + s - 33, width: 32, height: 32)
+        ctx.setBlendMode(.clear)                       // 红点外留一圈空隙，和图标分开
+        ctx.fillEllipse(in: dot.insetBy(dx: -5, dy: -5))
+        ctx.setBlendMode(.normal)
+        ctx.setFillColor(NSColor.systemRed.cgColor)
+        ctx.fillEllipse(in: dot)
     }
     return ctx.makeImage()
 }
