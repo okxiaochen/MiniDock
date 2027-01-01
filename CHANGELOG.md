@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.3 — 2026-12-31
+
 - The Dock now appears when the pointer touches the middle half of the bottom edge of the screen, so a short Dock is easier to reach. You can change the width in Settings, and the area lights up as you adjust it.
 
 中文：
