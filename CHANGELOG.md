@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The Dock now appears when the pointer touches the middle half of the bottom edge of the screen, so a short Dock is easier to reach. You can change the width in Settings, and the area lights up as you adjust it.
+
+中文：
+
+- 鼠标碰到屏幕底边的中间一半就能唤出 Dock，Dock 很短时也容易碰到。宽度可以在设置里调整，调整时屏幕底边会高亮显示范围。
+
 ## 0.4.2 — 2026-12-31
 
 - A folder’s icon now shows the apps with notifications first, each marked with a red dot.

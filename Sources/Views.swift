@@ -176,6 +176,25 @@ final class ShapeView: NSView {
     }
 }
 
+/// 标出能唤出 Dock 的那段屏幕底边
+final class RevealHint: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func setFrameSize(_ size: NSSize) {
+        if size != frame.size { needsDisplay = true }
+        super.setFrameSize(size)
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        let color = NSColor.controlAccentColor
+        NSGradient(starting: color.withAlphaComponent(0.65), ending: color.withAlphaComponent(0))?.draw(in: bounds, angle: 90)
+        let side = NSGradient(starting: .white, ending: NSColor(white: 1, alpha: 0))   // 白边让它在任何壁纸上都看得清
+        for x in [0, bounds.width - 2] { side?.draw(in: NSRect(x: x, y: 0, width: 2, height: bounds.height), angle: 90) }
+        NSColor.white.setFill()
+        NSRect(x: 0, y: 0, width: bounds.width, height: 7).fill()
+        color.setFill()
+        NSRect(x: 2, y: 0, width: bounds.width - 4, height: 5).fill()
+    }
+}
+
 final class Bubble: NSView {
     private let glass = makeGlass(radius: 9)
     private let field = NSTextField(labelWithString: "")

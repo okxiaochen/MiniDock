@@ -19,6 +19,7 @@ struct Config: Codable, Equatable {
     var magnification = 1.7
     var iconSize = 48.0
     var hideSystemDock = true
+    var revealWidth = 0.5       // 屏幕底边中间多宽的一段能唤出 Dock（占屏幕宽度的比例）
     var newAppsInDock = false   // 没归类的 App：false 放进“更多”，true 直接显示在 Dock 上
 }
 
@@ -33,6 +34,7 @@ extension Config {
         magnification = try c.decodeIfPresent(Double.self, forKey: .magnification) ?? 1.7
         iconSize = try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? 48
         hideSystemDock = try c.decodeIfPresent(Bool.self, forKey: .hideSystemDock) ?? true
+        revealWidth = min(max(try c.decodeIfPresent(Double.self, forKey: .revealWidth) ?? 0.5, 0.2), 1)
         newAppsInDock = try c.decodeIfPresent(Bool.self, forKey: .newAppsInDock) ?? false
         // 早期版本把默认名称直接存成了“更多”
         for i in folders.indices where folders[i].isDefault && folders[i].name == "更多" { folders[i].name = "" }

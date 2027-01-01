@@ -40,6 +40,8 @@ final class Dock: NSObject {
     var buttonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     private var lastButtonDown = CACurrentMediaTime()
 
+    private let hint = RevealHint()
+    private var hintUntil: CFTimeInterval = 0
     private let bar = makeGlass(radius: 21)
     private let separator = ShapeView(alpha: 0.22)
     private let bubble = Bubble()
@@ -48,7 +50,6 @@ final class Dock: NSObject {
     private var centers: [Cell: CGFloat] = [:]           // 不含动画位移的目标中心
     private(set) var barRect = NSRect.zero
     private var leftDX: CGFloat = 0, rightDX: CGFloat = 0
-    private var restRange: ClosedRange<CGFloat> = 0...0
 
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
@@ -87,7 +88,8 @@ final class Dock: NSObject {
         root.dock = self
         root.wantsLayer = true
         panel.contentView = root
-        [popupGlass, bar, separator, bubble].forEach(root.addSubview)
+        hint.isHidden = true
+        [hint, popupGlass, bar, separator, bubble].forEach(root.addSubview)
         popupGlass.isHidden = true
         bubble.isHidden = true
         store.onChange = { [weak self] in self?.storeChanged() }
@@ -170,6 +172,28 @@ final class Dock: NSObject {
         return true
     }
 
+    /// 唤出范围的一半宽度；至少比 Dock 宽一点
+    private var revealReach: CGFloat { max(root.bounds.width * store.config.revealWidth / 2, barRect.width / 2 + 30) }
+
+    /// 在设置里调整唤出范围时，在屏幕底边标出来，松手后淡出
+    func previewReveal() {
+        hintUntil = CACurrentMediaTime() + 1.2
+        wake()
+    }
+
+    private func layoutHint(_ dt: CGFloat, _ now: CFTimeInterval) -> Bool {
+        if now < hintUntil, buttonDown() { hintUntil = now + 1.2 }
+        let on = now < hintUntil
+        if !on && hint.isHidden { return false }
+        var alpha = hint.isHidden ? 0 : hint.alphaValue
+        let busy = approach(&alpha, on ? 1 : 0, dt, rate: on ? 20 : 8, eps: 0.02)
+        hint.isHidden = !on && !busy
+        hint.alphaValue = alpha
+        let x = min(revealReach, root.bounds.width / 2)
+        hint.frame = NSRect(x: root.bounds.midX - x, y: 0, width: x * 2, height: barRect.height + 40)
+        return on || busy
+    }
+
     private func tick(_ dt: CGFloat, _ now: CFTimeInterval) -> Bool {
         let c = store.config
         let p = localMouse()
@@ -181,11 +205,13 @@ final class Dock: NSObject {
         let inPopup = popup.map { $0.frame.union(NSRect(x: $0.frame.minX, y: barRect.maxY, width: $0.frame.width, height: 1)).contains(p) } ?? false
         let held = inside || press != nil || drag != nil || menuOpen || openFolder != nil || keepShown
 
-        // 自动隐藏：碰到屏幕底边滑出，离开片刻后滑回
+        // 自动隐藏：碰到屏幕底边中间的唤出范围就滑出，离开片刻后滑回。
+        // 从远处唤出后，鼠标还在底部这一条里时多等一会儿，留出移到 Dock 上的时间
+        let grace = p.y >= -1 && p.y <= barRect.maxY + 30 && root.bounds.minX...root.bounds.maxX ~= p.x ? 1.2 : 0.25
         if held || !c.autoHide { lastInside = now; wantShown = true }
-        else if p.y <= 1.5, p.y >= -1, NSEvent.pressedMouseButtons == 0, p.x > restRange.lowerBound - 30, p.x < restRange.upperBound + 30 {
+        else if p.y <= 1.5, p.y >= -1, NSEvent.pressedMouseButtons == 0, abs(p.x - root.bounds.midX) <= revealReach {
             lastInside = now; wantShown = true
-        } else if now - lastInside > 0.25 { wantShown = false }
+        } else if now - lastInside > grace { wantShown = false }
         var busy = c.autoHide && wantShown && !held
         let goal: CGFloat = wantShown ? 1 : 0
         if shown != goal {
@@ -202,6 +228,7 @@ final class Dock: NSObject {
         updateDrag(p)
         busy = layoutBar(dt, now) || busy
         busy = layoutPopup(dt) || busy
+        busy = layoutHint(dt, now) || busy
         layoutBubble(p, inside: inside)
 
         let interactive = inside || inPopup || press != nil || drag != nil
@@ -245,7 +272,6 @@ final class Dock: NSObject {
         let rest = list.map { $0 == .separator ? sepW : slot }
         let total = rest.reduce(0, +)
         let left = screenW / 2 - total / 2
-        restRange = (left - pad)...(left + total + pad)
 
         // 按静止位置算放大倍数，再以鼠标所在点为锚展开，所以鼠标下的图标不会跑开
         let mx = min(max(magnetX, left), left + total)

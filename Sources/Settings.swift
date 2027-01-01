@@ -11,6 +11,7 @@ struct SettingsView: View {
         Form {
             Section(L("Appearance", "外观")) {
                 Toggle(L("Automatically hide and show", "自动隐藏"), isOn: $store.config.autoHide)
+                if store.config.autoHide { revealSlider }
                 sizeSlider(L("Icon size", "图标大小"), $store.config.iconSize, 32...80)
                 Toggle(L("Enlarge icons on hover", "鼠标经过时放大图标"), isOn: $store.config.magnify)
                 if store.config.magnify {
@@ -63,6 +64,21 @@ struct SettingsView: View {
         case .available(let release): return L("Version \(release.version) is available", "有新版本 \(release.version)")
         case .installing: return L("Downloading and installing…", "正在下载并安装…")
         case .failed(let reason): return reason
+        }
+    }
+
+    private var revealSlider: some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.right.and.line.vertical.and.arrow.left").font(.system(size: 11)).foregroundStyle(.tertiary)
+                Slider(value: $store.config.revealWidth, in: 0.2...1) { _ in actions.dock.previewReveal() }.labelsHidden()
+                Image(systemName: "arrow.left.and.line.vertical.and.arrow.right").font(.system(size: 11)).foregroundStyle(.tertiary)
+            }
+            .frame(width: 210)
+            .onChange(of: store.config.revealWidth) { actions.dock.previewReveal() }
+        } label: {
+            Text(L("Area that shows the Dock", "唤出范围"))
+            Text(L("Lights up as you adjust it", "调整时屏幕底边会高亮"))
         }
     }
 
