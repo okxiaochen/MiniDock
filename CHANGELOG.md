@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 — 2027-01-01
+
 - Apps you haven’t used for 3 days now show a small moon. Right-click one to quit it, or click Clean Up in a folder to quit several at once. You can change the number of days or turn this off in Settings.
 - The Dock can now show Finder folders such as Downloads, as a fan, grid or list. Drag files out of a folder or onto it. Folders in your system Dock are added automatically, and so is anything you add with Finder’s Add to Dock.
 - The Dock now has a Trash that looks fuller as more items go in. Drag files onto it to delete them, or right-click to empty it.
