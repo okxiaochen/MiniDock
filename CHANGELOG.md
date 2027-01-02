@@ -16,10 +16,6 @@
 
 - 鼠标指着小折叠区里的 App 时，提示里同时显示折叠区和 App 的名字。
 
-## Unreleased
-
-## 0.6.2 — 2027-01-01
-
 ## 0.6.1 — 2027-01-01
 
 - Point at a folder to see which apps have notifications: each app shows its own badge as the icon spreads out.
