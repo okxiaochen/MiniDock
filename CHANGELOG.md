@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 — 2027-01-01
+
 - Folder icons are calmer: with three or more apps they stay piled up, and spread out when you point at them.
 - Organize Apps suggests a folder for each app, and sorts them all in one click after you check the list. You can undo it.
 - You can ask an AI for the suggestions instead, and tell it how you want apps grouped. Use Claude Code if you have it, or copy the request into any AI app and paste the answer back.
