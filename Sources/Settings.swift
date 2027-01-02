@@ -48,6 +48,23 @@ struct SettingsView: View {
             } footer: {
                 Text(L("Apps appear in their folder when they open. A folder hides while none of its apps are running.", "App 打开后会自动出现在所属的折叠区；里面没有正在运行的 App 时，折叠区会隐藏。")).foregroundStyle(.secondary)
             }
+            Section(L("Unused Apps", "很久没用的 App")) {
+                Picker(selection: $store.config.idleDays) {
+                    Text(L("Never", "不标记")).tag(0)
+                    Text(L("1 day", "1 天")).tag(1)
+                    Text(L("3 days", "3 天")).tag(3)
+                    Text(L("1 week", "1 周")).tag(7)
+                } label: {
+                    Text(L("Mark apps not used for", "多久没用就标上月亮"))
+                    Text(L("Marked apps show a moon. Nothing quits until you choose it.", "图标右下角会出现月亮，由你决定退出哪些"))
+                }
+                ForEach(store.config.idleIgnored, id: \.self) { id in
+                    LabeledContent(L("Never mark \(store.info(id)?.name ?? id)", "不标记 \(store.info(id)?.name ?? id)")) {
+                        Button { store.config.idleIgnored.removeAll { $0 == id } } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.plain).help(L("Mark this app again", "恢复标记"))
+                    }
+                }
+            }
             Section(L("Updates", "更新")) {
                 LabeledContent {
                     if updater.available != nil {

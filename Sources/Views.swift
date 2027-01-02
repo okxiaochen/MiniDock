@@ -139,7 +139,29 @@ final class IconView: NSView {
             placeBadge()
         }
     }
-    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); placeBadge() }
+    private var moonLayer: CALayer?
+    /// 很久没用：右下角显示月亮，和右上角的角标错开
+    var moon = false {
+        didSet {
+            guard moon != oldValue else { return }
+            if moon, moonLayer == nil {
+                let m = CALayer()
+                m.contents = moonIcon
+                m.minificationFilter = .trilinear
+                layer?.addSublayer(m)
+                moonLayer = m
+            }
+            moonLayer?.isHidden = !moon
+            setAccessibilityHelp(moon ? L("Not used lately", "很久没用") : nil)
+            placeMoon()
+        }
+    }
+    private func placeMoon() {
+        guard moon else { return }
+        let s = bounds.width * 0.46       // 图片四周有留白，实际看到的约是三分之一
+        moonLayer?.frame = CGRect(x: bounds.width - s + s * 0.1, y: -s * 0.1, width: s, height: s)
+    }
+    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); placeBadge(); placeMoon() }
     private func placeBadge() {
         guard let badge else { return }
         let h = bounds.width * 0.36, w = BadgeView.width(badge, height: h)
@@ -161,6 +183,30 @@ final class IconView: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }      // 鼠标统一由 RootView 处理
     override func accessibilityPerformPress() -> Bool { onPress?(); return onPress != nil }
+}
+
+/// 折叠区标题旁的小按钮
+final class PillButton: NSView {
+    var onPress: (() -> Void)?
+    private let label: GlassLabel
+    init(_ text: String) {
+        label = GlassLabel(text, font: .systemFont(ofSize: 11, weight: .medium))
+        label.sizeToFit()
+        super.init(frame: NSRect(x: 0, y: 0, width: label.frame.width + 16, height: 20))
+        label.setFrameOrigin(NSPoint(x: 8, y: (20 - label.frame.height) / 2))
+        addSubview(label)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(text)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }      // 鼠标统一由 RootView 处理
+    override func accessibilityPerformPress() -> Bool { onPress?(); return onPress != nil }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.labelColor.withAlphaComponent(0.12).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+    }
 }
 
 /// 运行圆点和分隔线
@@ -251,13 +297,17 @@ func folderImage(icons: [(image: CGImage, badged: Bool)], dark: Bool) -> CGImage
 }
 
 /// 有新版本时显示的图标
-let updateIcon: CGImage? = {
+let updateIcon = symbolIcon("arrow.down.circle.fill", .systemBlue)
+/// 很久没用的 App 右下角的月亮
+let moonIcon = symbolIcon("moon.circle.fill", .systemIndigo)
+
+private func symbolIcon(_ name: String, _ color: NSColor) -> CGImage? {
     let config = NSImage.SymbolConfiguration(pointSize: 100, weight: .medium)
-        .applying(.init(paletteColors: [.white, .systemBlue]))
-    let symbol = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        .applying(.init(paletteColors: [.white, color]))
+    let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
     let image = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
         symbol?.draw(in: rect.insetBy(dx: 34, dy: 34))
         return true
     }
     return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-}()
+}

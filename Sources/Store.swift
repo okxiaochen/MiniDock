@@ -21,6 +21,9 @@ struct Config: Codable, Equatable {
     var hideSystemDock = true
     var revealWidth = 0.5       // 屏幕底边中间多宽的一段能唤出 Dock（占屏幕宽度的比例）
     var newAppsInDock = false   // 没归类的 App：false 放进“更多”，true 直接显示在 Dock 上
+    var places: [String] = []   // Dock 右侧的文件夹（路径），例如“下载”
+    var idleDays = 3            // 几天没用的 App 标上月亮，0 表示不标
+    var idleIgnored: [String] = []      // 不再建议退出的 App
 }
 
 extension Config {
@@ -36,6 +39,9 @@ extension Config {
         hideSystemDock = try c.decodeIfPresent(Bool.self, forKey: .hideSystemDock) ?? true
         revealWidth = min(max(try c.decodeIfPresent(Double.self, forKey: .revealWidth) ?? 0.5, 0.2), 1)
         newAppsInDock = try c.decodeIfPresent(Bool.self, forKey: .newAppsInDock) ?? false
+        places = try c.decodeIfPresent([String].self, forKey: .places) ?? []
+        idleDays = try c.decodeIfPresent(Int.self, forKey: .idleDays) ?? 3
+        idleIgnored = try c.decodeIfPresent([String].self, forKey: .idleIgnored) ?? []
         // 早期版本把默认名称直接存成了“更多”
         for i in folders.indices where folders[i].isDefault && folders[i].name == "更多" { folders[i].name = "" }
     }
@@ -57,11 +63,14 @@ final class Store: ObservableObject {
         didSet {
             guard config != oldValue else { return }
             if let data = try? JSONEncoder().encode(config) { defaults.set(data, forKey: "config") }
+            updateIdle()
             onChange?()
         }
     }
     @Published private(set) var running: [String: AppInfo] = [:]
     @Published private(set) var badges: [String: String] = [:]
+    private(set) var idle: [String] = []       // 建议退出的 App，最久没用的排前面
+    private(set) lazy var usage = Usage(from: defaults)
     var onChange: (() -> Void)?
     private var installed: [String: AppInfo] = [:]
     private var icons: [String: CGImage] = [:]
@@ -84,7 +93,58 @@ final class Store: ObservableObject {
             guard let id = app.bundleIdentifier, let url = app.bundleURL, now[id] == nil else { continue }
             now[id] = AppInfo(id: id, name: app.localizedName ?? id, url: url, running: true, launched: app.launchDate ?? .distantPast)
         }
-        if now != running { running = now; onChange?() }
+        syncSystemDock()
+        let before = idle
+        let changed = now != running
+        if changed { running = now }
+        usage.update(launched: now.mapValues(\.launched), front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        usage.save(to: defaults)
+        updateIdle()
+        if changed || idle != before { onChange?() }
+    }
+
+    // MARK: 很久没用的 App
+
+    /// 例如“5 天没用”
+    func unusedText(_ id: String) -> String {
+        let days = usage.days(id)
+        return L("not used for \(days) \(days == 1 ? "day" : "days")", "\(days) 天没用")
+    }
+
+    func used(_ id: String) { usage.touch(id) }
+    func saveUsage() { usage.save(to: defaults, force: true) }
+
+    private func updateIdle() {
+        // 有未读提醒的 App 多半是留着收消息的，不建议退出
+        idle = usage.idle(days: config.idleDays, excluding: Set(config.idleIgnored + badges.keys + [Self.finder]))
+    }
+
+    // MARK: 文件夹
+
+    /// 访达的“添加到 Dock”只会加到系统 Dock，这里把新加的 App 和文件夹同步过来。
+    /// 第一次运行时只带上系统 Dock 里的文件夹（App 在首次启动时已经带过了）。
+    private func syncSystemDock() {
+        let items = SystemDock.items(), all = items.apps + items.folders
+        let seen = defaults.stringArray(forKey: "systemDockSeen")
+        guard all != seen else { return }
+        defaults.set(all, forKey: "systemDockSeen")
+        // 没隐藏系统 Dock 时，用户可能是在单独整理它，不跟着改
+        guard seen == nil || config.hideSystemDock else { return }
+        let old = Set(seen ?? items.apps)
+        for id in items.apps where !old.contains(id) && !config.apps.contains(id) { pin(id) }
+        for path in items.folders where !old.contains(path) { addPlace(path) }
+    }
+
+    func addPlace(_ path: String) { if !config.places.contains(path) { config.places.append(path) } }
+    func removePlace(_ path: String) { config.places.removeAll { $0 == path } }
+    func openPlace(_ path: String) { if !NSWorkspace.shared.open(URL(fileURLWithPath: path)) { NSSound.beep() } }
+
+    func placeIcon(_ path: String) -> CGImage? {
+        if let image = icons[path] { return image }
+        var rect = NSRect(x: 0, y: 0, width: 256, height: 256)
+        let image = NSWorkspace.shared.icon(forFile: path).cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        icons[path] = image
+        return image
     }
 
     func refreshBadges() {
@@ -93,6 +153,7 @@ final class Store: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self, now != self.badges else { return }
                 self.badges = now
+                self.updateIdle()
                 self.onChange?()
             }
         }
@@ -217,6 +278,19 @@ enum SystemDock {
         "no-bouncing": NSNumber(value: true), "tilesize": NSNumber(value: 1), "magnification": NSNumber(value: false),
     ]
     private static let backupKey = "systemDockBackup"
+
+    /// 系统 Dock 里固定的 App（标识）和文件夹（路径）
+    static func items() -> (apps: [String], folders: [String]) {
+        func tiles(_ key: String) -> [[String: Any]] { CFPreferencesCopyAppValue(key as CFString, domain as CFString) as? [[String: Any]] ?? [] }
+        let apps = tiles("persistent-apps").compactMap { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
+        let folders = tiles("persistent-others").compactMap { tile -> String? in
+            guard tile["tile-type"] as? String == "directory-tile",
+                  let file = (tile["tile-data"] as? [String: Any])?["file-data"] as? [String: Any],
+                  let text = file["_CFURLString"] as? String else { return nil }
+            return text.hasPrefix("/") ? text : URL(string: text).flatMap { $0.isFileURL ? $0.path : nil }
+        }
+        return (apps, folders)
+    }
 
     static func hide() {
         if UserDefaults.standard.dictionary(forKey: backupKey) == nil {

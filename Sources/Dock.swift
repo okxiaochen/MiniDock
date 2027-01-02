@@ -1,6 +1,6 @@
 import AppKit
 
-enum Cell: Hashable { case app(String), folder(String), separator, gap, update }
+enum Cell: Hashable { case app(String), folder(String), place(String), separator, gap, cleanup, update }
 
 final class Tile {
     let view: IconView
@@ -35,6 +35,7 @@ final class Dock: NSObject {
     var menuProvider: ((Cell?, String?) -> NSMenu)?      // (点中的格子, 所在的折叠区)
     var updateTitle: String? { didSet { if updateTitle != oldValue { wake() } } }   // 有新版本时显示在最右边
     var onUpdate: (() -> Void)?
+    var onCleanup: (() -> Void)?                         // 点了折叠区里的“清理”
     var keepShown = false { didSet { wake() } }          // 设置窗口打开时保持显示
     var mouse: () -> NSPoint = { NSEvent.mouseLocation } // 测试时可替换
     var buttonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
@@ -69,6 +70,8 @@ final class Dock: NSObject {
     private let popupGlass = PanelBackground(radius: 24)
     private var popupOrigin: CGFloat = 0                 // 折叠区图标的位置，面板从这里展开
     private var popupIDs: [String] = []
+    private var popupCleanup: PillButton?                // 里面有很久没用的 App 时出现
+    private var popupCleanupCount = 0
     private var popupTiles: [(id: String, view: IconView, label: NSTextField)] = []
     private var popupAlpha: CGFloat = 0
     private var folderImages: [String: (key: String, image: CGImage?)] = [:]
@@ -254,6 +257,7 @@ final class Dock: NSObject {
             folders.removeAll { $0 == drag.cell }
             if case .bar(let i) = drag.target { folders.insert(.gap, at: min(i, folders.count)) }
         }
+        folders += store.config.places.map { .place($0) }
         if updateTitle != nil { folders.append(.update) }
         return apps + (folders.isEmpty ? [] : [.separator]) + folders
     }
@@ -336,6 +340,7 @@ final class Dock: NSObject {
                 isRunning = store.running[id] != nil
                 tile.view.image = store.icon(id)
                 tile.view.badge = store.badges[id]
+                tile.view.moon = store.idle.contains(id)
                 if let t0 = tile.bounceStart {
                     let t = now - t0
                     let ending = t.truncatingRemainder(dividingBy: 0.7) < 0.03
@@ -345,6 +350,8 @@ final class Dock: NSObject {
             } else if case .folder(let id) = cell {
                 tile.view.image = image(forFolder: id)
                 tile.view.badge = store.folder(id).flatMap(store.badge)
+                tile.view.moon = hasIdle(id)
+            } else if case .place(let path) = cell { tile.view.image = store.placeIcon(path)
             } else if cell == .update { tile.view.image = updateIcon }
 
             let s = size * scales[i] * tile.grow * (1 + 0.16 * tile.highlight)
@@ -373,9 +380,21 @@ final class Dock: NSObject {
         switch cell {
         case .app(let id): return store.info(id)?.name ?? id
         case .folder(let id): return store.folder(id)?.title ?? ""
+        case .place(let path): return FileManager.default.displayName(atPath: path)
         case .update: return updateTitle ?? ""
         default: return ""
         }
+    }
+
+    private func hasIdle(_ folder: String) -> Bool {
+        guard !store.idle.isEmpty, let f = store.folder(folder) else { return false }
+        return store.contents(f).contains(where: store.idle.contains)
+    }
+
+    /// 气泡里的文字；很久没用的 App 带上天数
+    private func hoverText(_ cell: Cell) -> String {
+        guard case .app(let id) = cell, store.idle.contains(id) else { return name(cell) }
+        return name(cell) + " · " + store.unusedText(id)
     }
 
     private func addTile(_ cell: Cell) -> Tile {
@@ -409,7 +428,7 @@ final class Dock: NSObject {
                 } else { bubble.isHidden = true }
             } else { bubble.isHidden = true }
         } else if inside, openFolder == nil, !menuOpen, shown == 1, let cell = barCell(p), let tile = tiles[cell] {
-            bubble.show(name(cell), x: tile.x, y: tile.view.frame.maxY + 8, maxX: w)
+            bubble.show(hoverText(cell), x: tile.x, y: tile.view.frame.maxY + 8, maxX: w)
         } else { bubble.isHidden = true }
     }
 
@@ -439,31 +458,43 @@ final class Dock: NSObject {
         }
         let ids = store.contents(folder)
         if ids.isEmpty && drag == nil { openFolder = nil; return true }
-        if popup == nil || ids != popupIDs { buildPopup(folder, ids) }
+        let cleanup = hasIdle(id) ? store.idle.count : 0
+        if popup == nil || ids != popupIDs || cleanup != popupCleanupCount { buildPopup(folder, ids, cleanup) }
         let busy = approach(&popupAlpha, 1, dt, rate: 22, eps: 0.01)
         placePopup()
         for t in popupTiles {
             t.view.badge = store.badges[t.id]
+            t.view.moon = store.idle.contains(t.id)
             t.view.alphaValue = drag?.cell == .app(t.id) ? 0.25 : (press?.cell == .app(t.id) && press?.folder == id ? 0.6 : 1)
         }
+        popupCleanup?.alphaValue = press?.cell == .cleanup ? 0.6 : 1
         return busy
     }
 
-    private func buildPopup(_ folder: Folder, _ ids: [String]) {
+    private func buildPopup(_ folder: Folder, _ ids: [String], _ cleanup: Int) {
         if popup == nil { popupAlpha = 0 }
         popup?.removeFromSuperview()
         popupIDs = ids
         popupTiles = []
+        popupCleanupCount = cleanup
+        popupCleanup = cleanup > 0 ? PillButton(L("Clean Up \(cleanup)", "清理 \(cleanup) 个")) : nil
+        popupCleanup?.onPress = { [weak self] in self?.click(.cleanup) }
         let cw: CGFloat = 88, ch: CGFloat = 86, pad: CGFloat = 12, titleH: CGFloat = 26, icon: CGFloat = 56
         let title = GlassLabel(folder.title, font: .systemFont(ofSize: 13, weight: .semibold))
         title.sizeToFit()
         let cols = min(max(ids.count, 1), 5), rows = max((ids.count + cols - 1) / cols, 1)
-        let w = max(CGFloat(cols) * cw, title.frame.width + 12) + pad * 2
+        // 标题居中、按钮靠右，两边都留出按钮的宽度，免得叠在一起
+        let side = popupCleanup.map { $0.frame.width + 10 } ?? 6
+        let w = max(CGFloat(cols) * cw, title.frame.width + side * 2) + pad * 2
         let h = CGFloat(rows) * ch + pad * 2 + titleH
         let center = centers[.folder(folder.id)] ?? root.bounds.midX
         let view = NSView(frame: NSRect(x: min(max(center - w / 2, 8), root.bounds.width - w - 8), y: 5 + barRect.height + 10, width: w, height: h))
         title.setFrameOrigin(NSPoint(x: (w - title.frame.width) / 2, y: h - pad - 18))
         view.addSubview(title)
+        if let button = popupCleanup {
+            button.setFrameOrigin(NSPoint(x: w - pad - button.frame.width, y: title.frame.midY - button.frame.height / 2))
+            view.addSubview(button)
+        }
         let inset = (w - CGFloat(cols) * cw) / 2
         for (i, id) in ids.enumerated() {
             let x = inset + CGFloat(i % cols) * cw, y = h - pad - titleH - CGFloat(i / cols + 1) * ch
@@ -505,6 +536,7 @@ final class Dock: NSObject {
     private func hit(_ p: NSPoint) -> (Cell, String?)? {
         if let popup, let id = openFolder, popup.frame.contains(p) {
             let q = NSPoint(x: p.x - popup.frame.minX, y: p.y - popup.frame.minY)
+            if let button = popupCleanup, button.frame.insetBy(dx: -4, dy: -4).contains(q) { return (.cleanup, id) }
             return popupTiles.first { $0.view.frame.union($0.label.frame).contains(q) }.map { (.app($0.id), id) }
         }
         return barCell(p).map { ($0, nil) }
@@ -573,6 +605,8 @@ final class Dock: NSObject {
             closeFolder()
             store.open(id)
         case .folder(let id): toggleFolder(id)
+        case .place(let path): closeFolder(); store.openPlace(path)
+        case .cleanup: closeFolder(); onCleanup?()
         case .update: onUpdate?()
         default: break
         }

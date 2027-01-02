@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.dock.updateTitle = self.updater.available.map { L("Update to MiniDock \($0.version)", "更新到 MiniDock \($0.version)") }
         }
         dock.onUpdate = { [weak self] in self?.offerUpdate() }
+        dock.onCleanup = { [weak self] in self?.offerQuitIdle() }
         Task { await updater.checkInBackground() }
         let updatePoll = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             Task { await self?.updater.checkInBackground() }
@@ -43,7 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.store.refresh() })
         }
         // 用 ⌘Tab 等方式切换 App 时，收起打开着的折叠区
-        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            if let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier { self?.store.used(id) }
             self?.dock.closeFolder()
         })
         // 有些 App 运行中才切换“是否显示在 Dock”，没有通知，低频补查
@@ -63,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if store.config.hideSystemDock { SystemDock.hide() }
     }
 
-    func applicationWillTerminate(_ note: Notification) { SystemDock.restore() }
+    func applicationWillTerminate(_ note: Notification) { store.saveUsage(); SystemDock.restore() }
 
     // 再次打开 App 时弹出设置，避免找不到入口
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { showSettings(); return false }
@@ -73,7 +75,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func menu(_ cell: Cell?, in folder: String?) -> NSMenu {
         let menu = NSMenu()
         switch cell {
+        case .place(let path):
+            menu.addItem(MenuItem(L("Open", "打开")) { [self] in store.openPlace(path) })
+            menu.addItem(MenuItem(L("Remove from Dock", "从 Dock 中移除")) { [self] in store.removePlace(path) })
+            return menu
         case .app(let id):
+            if store.idle.contains(id) {
+                let title = store.unusedText(id)
+                let info = NSMenuItem(title: title.prefix(1).uppercased() + title.dropFirst(), action: nil, keyEquivalent: "")
+                info.isEnabled = false
+                menu.addItem(info)
+                menu.addItem(MenuItem(L("Never Mark as Unused", "不再标记")) { [self] in store.config.idleIgnored.append(id) })
+                menu.addItem(MenuItem(L("Clean Up Unused Apps (\(store.idle.count))…", "清理很久没用的 App（\(store.idle.count) 个）…")) { [self] in offerQuitIdle() })
+                menu.addItem(.separator())
+            }
             let pinned = store.config.apps.contains(id)
             if !pinned { menu.addItem(MenuItem(L("Keep in Dock", "放到常用")) { [self] in store.pin(id) }) }
             let move = NSMenuItem(title: L("Move to Folder", "移到折叠区"), action: nil, keyEquivalent: "")
@@ -117,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(MenuItem(L("Open at Login", "登录时启动"), on: LoginItem.enabled) { [self] in setLogin(!LoginItem.enabled) })
         menu.addItem(.separator())
         menu.addItem(MenuItem(L("New Folder…", "新建折叠区…")) { [self] in promptNewFolder() })
+        menu.addItem(MenuItem(L("Add a Finder Folder…", "添加访达文件夹…")) { [self] in addPlaces() })
         menu.addItem(MenuItem(L("Settings…", "设置…")) { [self] in showSettings() })
         menu.addItem(.separator())
         menu.addItem(MenuItem(L("Quit MiniDock", "退出 MiniDock")) { NSApp.terminate(nil) })
@@ -142,6 +158,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if case .failed(let reason) = updater.state { showError(L("Couldn’t update MiniDock", "没能更新 MiniDock"), reason) }
             }
         case .alertThirdButtonReturn: updater.skip(release)
+        default: break
+        }
+    }
+
+    /// 列出很久没用的 App，勾选的才退出。退出走正常流程，有没保存的内容时 App 会自己询问。
+    func offerQuitIdle() {
+        let ids = Array(store.idle.prefix(12))
+        guard !ids.isEmpty else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let boxes = ids.map { id in
+            let box = NSButton(checkboxWithTitle: "\(store.info(id)?.name ?? id) — \(store.unusedText(id))", target: nil, action: nil)
+            box.state = .on
+            return box
+        }
+        let list = NSStackView(views: boxes)
+        list.orientation = .vertical
+        list.alignment = .leading
+        list.spacing = 8
+        list.frame.size = list.fittingSize
+        // 直接把 NSStackView 交给 NSAlert 会贴到窗口左边，包一层才能和文字对齐
+        let holder = NSView(frame: list.frame)
+        list.translatesAutoresizingMaskIntoConstraints = true
+        holder.addSubview(list)
+        let alert = NSAlert()
+        alert.messageText = L("Quit apps you haven’t used lately?", "退出这些很久没用的 App？")
+        alert.informativeText = L("They’re still open, but you haven’t switched to them for a while. Apps with unsaved changes will ask you first.", "它们一直开着，但你有一阵子没切换过去了。有没保存的内容时，App 会先问你。")
+        alert.accessoryView = holder
+        alert.addButton(withTitle: L("Quit Selected", "退出选中的"))
+        alert.addButton(withTitle: L("Cancel", "取消")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: L("Never Mark Selected", "不再标记选中的"))
+        let answer = alert.runModal()
+        let selected = zip(ids, boxes).filter { $0.1.state == .on }.map(\.0)
+        switch answer {
+        case .alertFirstButtonReturn: selected.forEach(store.quit)
+        case .alertThirdButtonReturn: store.config.idleIgnored += selected
         default: break
         }
     }
@@ -186,6 +237,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         do { try LoginItem.set(on) } catch {
             showError(L("Couldn’t change the login setting", "没能更改登录启动"), error.localizedDescription)
         }
+    }
+
+    func addPlaces() {
+        NSApp.activate(ignoringOtherApps: true)
+        let open = NSOpenPanel()
+        open.canChooseFiles = false
+        open.canChooseDirectories = true
+        open.allowsMultipleSelection = true
+        open.prompt = L("Add to Dock", "添加到 Dock")
+        guard open.runModal() == .OK else { return }
+        open.urls.forEach { store.addPlace($0.path) }
     }
 
     func promptNewFolder(adding app: String? = nil) {
