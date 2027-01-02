@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.2 — 2027-01-01
+
 - A folder’s icon now shows the apps you used most recently, after any with notifications.
 
 中文：
