@@ -24,6 +24,8 @@ MiniDock works without any special permissions. A few optional features ask for 
 
 <p align="center"><img src="docs/en-downloads.png" width="800" alt="Downloads open as a fan, with a Trash at the end of the Dock"></p>
 
+<p align="center"><img src="docs/en-cleanup.png" width="800" alt="A window listing apps you haven’t used for days, above a Dock with moons on those apps"></p>
+
 <p align="center"><img src="docs/trash.png" width="800" alt="The Trash icon with 0, 3, 12, 35, 75 and 300 items, from empty to overflowing"></p>
 
 <p align="center"><img src="docs/en-hover.png" width="800" alt="Icons growing under the pointer"></p>

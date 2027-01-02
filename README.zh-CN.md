@@ -24,6 +24,8 @@ MiniDock 不需要特殊权限就能使用，只有几项可选功能会在用�
 
 <p align="center"><img src="docs/zh-downloads.png" width="800" alt="“下载”以扇形展开，Dock 最右边是废纸篓"></p>
 
+<p align="center"><img src="docs/zh-cleanup.png" width="800" alt="列出很久没用的 App 的窗口，Dock 上对应的图标带着月亮"></p>
+
 <p align="center"><img src="docs/trash.png" width="800" alt="废纸篓里有 0、3、12、35、75、300 项时的图标，从空到满出桶口"></p>
 
 <p align="center"><img src="docs/zh-hover.png" width="800" alt="鼠标经过时图标放大"></p>
