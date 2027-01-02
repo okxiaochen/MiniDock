@@ -14,7 +14,7 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 - **Notification badges.** Each app shows its badge, and a folder shows the total for the apps inside.
 - **Clear out unused apps.** Apps that have been open for days without being used show a small moon. Quit them one by one, or several at once from a folder. Nothing quits on its own.
 - **Finder folders.** Keep Downloads and other folders in the Dock, and open them as a fan, grid or list, like in the system Dock. Drag files out of them or onto them.
-- **A Trash that fills up.** The more items in the Trash, the fuller it looks.
+- **A Trash that fills up.** The system Trash is either empty or full. This one piles up bit by bit, so a glance tells you when it’s time to empty it. Point at it to see how many items are inside.
 - **Feels like the Dock.** It hides at the edge of the screen, icons grow under the pointer, and it uses Liquid Glass on macOS 26.
 - **Hides the system Dock.** Your original Dock settings come back when you quit MiniDock.
 - **Updates itself.** When a new version is out, an update icon appears in the Dock. Click it to install.
@@ -23,6 +23,8 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 MiniDock works without any special permissions. A few optional features ask for one when you use them: see [Permissions and privacy](#permissions-and-privacy).
 
 <p align="center"><img src="docs/en-downloads.png" width="800" alt="Downloads open as a fan, with a Trash at the end of the Dock"></p>
+
+<p align="center"><img src="docs/trash.png" width="800" alt="The Trash icon with 0, 3, 12, 35, 75 and 300 items, from empty to overflowing"></p>
 
 <p align="center"><img src="docs/en-hover.png" width="800" alt="Icons growing under the pointer"></p>
 
