@@ -23,6 +23,7 @@ struct Config: Codable, Equatable {
     var newAppsInDock = false   // 没归类的 App：false 放进“更多”，true 直接显示在 Dock 上
     var places: [Place] = []    // Dock 右侧的文件夹，例如“下载”
     var showTrash = true
+    var showDivider = true      // App 和折叠区之间的分界线
     var idleDays = 3            // 几天没用的 App 标上月亮，0 表示不标
     var idleIgnored: [String] = []      // 不再建议退出的 App
 }
@@ -46,6 +47,7 @@ extension Config {
             let known = SystemDock.items().folders
             places = paths.map { path in known.first { $0.path == path } ?? Place(path: path) }
         }
+        showDivider = try c.decodeIfPresent(Bool.self, forKey: .showDivider) ?? true
         showTrash = try c.decodeIfPresent(Bool.self, forKey: .showTrash) ?? true
         idleDays = try c.decodeIfPresent(Int.self, forKey: .idleDays) ?? 3
         idleIgnored = try c.decodeIfPresent([String].self, forKey: .idleIgnored) ?? []
@@ -220,9 +222,9 @@ final class Store: ObservableObject {
 
     func badge(_ folder: Folder) -> String? { Badges.total(contents(folder).compactMap { badges[$0] }) }
 
-    /// 折叠区缩略图里显示的四个 App
+    /// 折叠区缩略图里显示的 App；多取一个，用来判断是否超过四个
     func thumbnail(_ folder: Folder) -> [(id: String, badged: Bool)] {
-        Array(usage.ranked(contents(folder)) { badges[$0].map(Badges.count) }.prefix(4))
+        Array(usage.ranked(contents(folder)) { badges[$0].map(Badges.count) }.prefix(5))
     }
 
     func info(_ id: String) -> AppInfo? {
@@ -264,6 +266,13 @@ final class Store: ObservableObject {
     func contents(_ folder: Folder) -> [String] {
         let ids = folder.apps.filter { running[$0] != nil } + (folder.isDefault && !config.newAppsInDock ? unassigned : [])
         return ids.sorted { running[$0]!.name.localizedStandardCompare(running[$1]!.name) == .orderedAscending }
+    }
+
+    /// 折叠区里只有一个 App 时，直接当成这个 App 显示
+    func soleApp(_ folderID: String) -> String? {
+        guard let folder = folder(folderID) else { return nil }
+        let ids = contents(folder)
+        return ids.count == 1 ? ids[0] : nil
     }
 
     private func detached(_ id: String) -> Config {

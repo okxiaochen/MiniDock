@@ -19,6 +19,7 @@ struct SettingsView: View {
                 if store.config.magnify {
                     sizeSlider(L("Size when enlarged", "放大到多大"), $store.config.magnification, 1.2...2.4)
                 }
+                Toggle(L("Show a divider before folders", "在折叠区前显示分界线"), isOn: $store.config.showDivider)
             }
             Section(L("System", "系统")) {
                 Toggle(isOn: Binding(get: { store.config.hideSystemDock }, set: { actions.setHideSystemDock($0) })) {

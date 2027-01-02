@@ -314,7 +314,7 @@ final class Dock: NSObject {
         let changed = list != cells
         let first = cells.isEmpty
         cells = list
-        let gap: CGFloat = 4, sepW: CGFloat = 13, pad: CGFloat = 7
+        let gap: CGFloat = 4, sepW: CGFloat = store.config.showDivider ? 13 : 0, pad: CGFloat = 7
         let screenW = root.bounds.width
         let icons = CGFloat(list.filter { $0 != .separator }.count)
         let size = min(CGFloat(store.config.iconSize), max(16, (screenW - 80) / max(icons, 1) - gap))
@@ -366,7 +366,7 @@ final class Dock: NSObject {
             centers[cell] = center
             if cell == .gap { continue }
             if cell == .separator {
-                separator.isHidden = false
+                separator.isHidden = !store.config.showDivider
                 separator.frame = NSRect(x: center - 0.5, y: base + barH * 0.2, width: 1, height: barH * 0.6)
                 continue
             }
@@ -395,7 +395,9 @@ final class Dock: NSObject {
                     else { lift = abs(sin(CGFloat(t) / 0.7 * .pi)) * size * 0.5; busy = true }
                 }
             } else if case .folder(let id) = cell {
-                tile.view.image = image(forFolder: id)
+                let sole = soleApp(id)
+                isRunning = sole != nil
+                tile.view.image = sole.flatMap(store.icon) ?? image(forFolder: id)
                 tile.view.badge = store.folder(id).flatMap(store.badge)
                 tile.view.moon = hasIdle(id)
             } else if case .place(let path) = cell { tile.view.image = openFolder == path ? closeStackIcon(dark: root.effectiveAppearance.isDark) : image(forPlace: path)
@@ -436,6 +438,12 @@ final class Dock: NSObject {
         }
     }
 
+    /// 拖着 App 时要能看出这是折叠区，所以恢复成折叠区的样子
+    private func soleApp(_ folder: String) -> String? {
+        if let drag, case .app = drag.cell { return nil }
+        return store.soleApp(folder)
+    }
+
     private func hasIdle(_ folder: String) -> Bool {
         guard !store.idle.isEmpty, let f = store.folder(folder) else { return false }
         return store.contents(f).contains(where: store.idle.contains)
@@ -444,6 +452,7 @@ final class Dock: NSObject {
     /// 气泡里的文字；很久没用的 App 带上天数，废纸篓带上数量
     private func hoverText(_ cell: Cell) -> String {
         if cell == .trash, store.trashCount > 0 { return name(cell) + " · " + L("\(store.trashCount) \(store.trashCount == 1 ? "item" : "items")", "\(store.trashCount) 项") }
+        if case .folder(let id) = cell, let app = soleApp(id) { return hoverText(.app(app)) }
         guard case .app(let id) = cell, store.idle.contains(id) else { return name(cell) }
         return name(cell) + " · " + store.unusedText(id)
     }
@@ -463,7 +472,7 @@ final class Dock: NSObject {
         let key = apps.map { $0.id + ($0.badged ? "*" : "") }.joined(separator: ",")
         if let cached = folderImages[id], cached.key == key { return cached.image }
         let dark = root.effectiveAppearance.isDark
-        let image = folderImage(icons: apps.map { ($0.icon, $0.badged) }, dark: dark)
+        let image = folderImage(icons: apps.map { ($0.id, $0.icon, $0.badged) }, dark: dark)
         folderImages[id] = (key, image)
         return image
     }
@@ -840,7 +849,7 @@ final class Dock: NSObject {
         let view = IconView(label: "")
         switch press.cell {
         case .app(let id): view.image = store.icon(id)
-        case .folder(let id): view.image = image(forFolder: id); closeFolder()
+        case .folder(let id): view.image = soleApp(id).flatMap(store.icon) ?? image(forFolder: id); closeFolder()
         case .place(let path): view.image = image(forPlace: path); closeFolder()
         case .file(let path):
             if let event { dragOut(path, p, event) }
@@ -885,7 +894,7 @@ final class Dock: NSObject {
             if store.running[id] == nil { tiles[cell]?.bounceStart = CACurrentMediaTime() }
             closeFolder()
             store.open(id)
-        case .folder(let id): toggleFolder(id)
+        case .folder(let id): if let app = soleApp(id) { closeFolder(); store.open(app) } else { toggleFolder(id) }
         case .place(let path): if openFolder == path { closeFolder() } else { closeFolder(); showPlace(path) }
         case .file(let path):
             closeFolder()

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Folder icons have a new look: apps are tilted like a hand of cards, with the one you used last in front. With five or more, they pile up.
+- A folder with one app running now shows that app’s icon, and a click opens the app.
+- You can hide the divider before folders in Settings.
+- Right-click any app, Finder folder or the Trash to open MiniDock Settings.
+
+中文：
+
+- 折叠区图标换了新样式：里面的 App 像一手牌那样歪着放，最近用的在最前面；五个以上就摞成一堆。
+- 折叠区里只有一个 App 在运行时，直接显示它的图标，点一下就打开它。
+- 可以在设置里去掉折叠区前的分界线。
+- 右键任何 App、访达文件夹或废纸篓，都能打开 MiniDock 设置。
+
 ## 0.5.2 — 2027-01-01
 
 - A folder’s icon now shows the apps you used most recently, after any with notifications.

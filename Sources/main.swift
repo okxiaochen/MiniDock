@@ -86,6 +86,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: 右键菜单
 
     func menu(_ cell: Cell?, in folder: String?) -> NSMenu {
+        let menu = cellMenu(cell, in: folder)
+        switch cell {
+        case .app, .place, .trash:      // 不显示分界线时几乎没有空白处可点，所以这里也要能打开设置
+            menu.addItem(.separator())
+            menu.addItem(MenuItem(L("MiniDock Settings…", "MiniDock 设置…")) { [self] in showSettings() })
+        default: break
+        }
+        return menu
+    }
+
+    private func cellMenu(_ cell: Cell?, in folder: String?) -> NSMenu {
         let menu = NSMenu()
         switch cell {
         case .place(let path):
@@ -147,6 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return menu
         case .folder(let id):
             guard let f = store.folder(id) else { break }
+            if let app = store.soleApp(id) {       // 只有一个 App 时，先列出这个 App 的菜单
+                let own = cellMenu(.app(app), in: id)
+                while let item = own.items.first { own.removeItem(item); menu.addItem(item) }
+                menu.addItem(.separator())
+            }
             menu.addItem(MenuItem(L("Rename…", "重命名…")) { [self] in
                 if let name = ask(L("Rename Folder", "重命名折叠区"), value: f.title), let i = store.config.folders.firstIndex(where: { $0.id == id }) {
                     store.config.folders[i].name = name

@@ -9,7 +9,8 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 
 ## Features
 
-- **Folders that remember.** Put an app in a folder once, and it appears there each time it opens. A folder hides while none of its apps are running. Apps you haven’t sorted go to More, or straight to the Dock if you prefer.
+- **Folders that remember.** Put an app in a folder once, and it appears there each time it opens. A folder with one app running looks and works like that app, and it hides when there are none. Apps you haven’t sorted go to More, or straight to the Dock if you prefer.
+- **Folder icons like a hand of cards.** Each app has its own tilt, with the one you used last in front. Up to four, you can make out every app. Beyond that, they pile up.
 - **Drag to arrange.** Drag icons to reorder them, or in and out of folders. Drag an icon off the Dock to remove it.
 - **Notification badges.** Each app shows its badge, and a folder shows the total for the apps inside.
 - **Clear out unused apps.** Apps that have been open for days without being used show a small moon. Quit them one by one, or several at once from a folder. Nothing quits on its own.
@@ -56,11 +57,12 @@ The first time it runs, MiniDock starts with the apps and folders you had in the
 | To | Do this |
 |---|---|
 | Show the Dock | Move the pointer to the bottom edge of the screen |
-| Open settings | Right-click the divider, a folder or an empty part of the Dock, then choose **Settings…** |
-| Make a folder | Right-click in the same place, then choose **New Folder…** |
+| Open settings | Right-click anything in the Dock, then choose **Settings…** or **MiniDock Settings…** |
+| Make a folder | Right-click a folder or an empty part of the Dock, then choose **New Folder…** |
+| Hide the divider | In Settings, turn off **Show a divider before folders** |
 | Move an app | Drag it, or right-click it and choose **Move to Folder** |
 | Quit an app | Right-click it and choose **Quit** |
-| Add a Finder folder | Right-click an empty part of the Dock and choose **Add a Finder Folder…**, or use **Add to Dock** in Finder |
+| Add a Finder folder | Right-click a folder or an empty part of the Dock and choose **Add a Finder Folder…**, or use **Add to Dock** in Finder |
 | Change how a Finder folder opens | Right-click it and choose **View Content As**, **Sort By** or **Display As** |
 | Move or copy a file into a folder | Drag it onto the folder in the Dock. Hold ⌥ to copy. |
 | Delete a file, or empty the Trash | Drag the file onto the Trash, or right-click the Trash and choose **Empty Trash…** |
