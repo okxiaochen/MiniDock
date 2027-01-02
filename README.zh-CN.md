@@ -25,6 +25,8 @@ MiniDock 不需要特殊权限就能使用，只有几项可选功能会在用�
 
 <p align="center"><img src="docs/zh-folder.png" width="800" alt="MiniDock 展开“更多”折叠区，显示里面正在运行的 App"></p>
 
+<p align="center"><img src="docs/zh-dark.png" width="800" alt="深色模式下的折叠区"></p>
+
 <p align="center"><img src="docs/zh-downloads.png" width="800" alt="“下载”以扇形展开，Dock 最右边是废纸篓"></p>
 
 <p align="center"><img src="docs/zh-cleanup.png" width="800" alt="列出很久没用的 App 的窗口，Dock 上对应的图标带着月亮"></p>

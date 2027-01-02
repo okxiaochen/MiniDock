@@ -25,6 +25,8 @@ MiniDock works without any special permissions. A few optional features ask for 
 
 <p align="center"><img src="docs/en-folder.png" width="800" alt="MiniDock with the More folder open, showing the running apps inside it"></p>
 
+<p align="center"><img src="docs/en-dark.png" width="800" alt="The same folder in dark mode"></p>
+
 <p align="center"><img src="docs/en-downloads.png" width="800" alt="Downloads open as a fan, with a Trash at the end of the Dock"></p>
 
 <p align="center"><img src="docs/en-cleanup.png" width="800" alt="A window listing apps you haven’t used for days, above a Dock with moons on those apps"></p>
