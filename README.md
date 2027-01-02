@@ -3,7 +3,7 @@
 <p align="center">A small Dock for macOS that keeps the apps you use in view and tucks the rest into folders.</p>
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p align="center"><img src="docs/en-folder.png" width="800" alt="MiniDock with the More folder open, showing the running apps inside it"></p>
+<p align="center"><img src="docs/en-demo.gif" width="800" alt="A 19-second tour of MiniDock: folders, cleaning up unused apps, Downloads and the Trash"></p>
 
 Some apps stay open all day even though you rarely look at them, and each one takes a place in the Dock. MiniDock replaces the Dock with one that shows your chosen apps and collects every other running app in a folder you can open when you need it.
 
@@ -21,6 +21,8 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 - **English and Chinese.** MiniDock follows your system language, and uses English if that is neither.
 
 MiniDock works without any special permissions. A few optional features ask for one when you use them: see [Permissions and privacy](#permissions-and-privacy).
+
+<p align="center"><img src="docs/en-folder.png" width="800" alt="MiniDock with the More folder open, showing the running apps inside it"></p>
 
 <p align="center"><img src="docs/en-downloads.png" width="800" alt="Downloads open as a fan, with a Trash at the end of the Dock"></p>
 

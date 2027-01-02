@@ -3,7 +3,7 @@
 <p align="center">一个小巧的 macOS Dock：常用 App 直接显示，其余的收进折叠区。</p>
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
-<p align="center"><img src="docs/zh-folder.png" width="800" alt="MiniDock 展开“更多”折叠区，显示里面正在运行的 App"></p>
+<p align="center"><img src="docs/zh-demo.gif" width="800" alt="MiniDock 19 秒演示：折叠区、清理很久没用的 App、“下载”和废纸篓"></p>
 
 有些 App 整天开着，却很少去看，每一个都在 Dock 上占着位置。MiniDock 用一个新的 Dock 代替系统的：只显示你选的 App，其他正在运行的都收进折叠区，需要时再展开。
 
@@ -21,6 +21,8 @@
 - **中文和英文界面**：跟随系统语言，其他语言的系统显示英文。
 
 MiniDock 不需要特殊权限就能使用，只有几项可选功能会在用到时请求权限，见[权限与隐私](#权限与隐私)。
+
+<p align="center"><img src="docs/zh-folder.png" width="800" alt="MiniDock 展开“更多”折叠区，显示里面正在运行的 App"></p>
 
 <p align="center"><img src="docs/zh-downloads.png" width="800" alt="“下载”以扇形展开，Dock 最右边是废纸篓"></p>
 
