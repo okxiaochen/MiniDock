@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Pointing at an app in a small folder shows the folder’s name along with the app’s.
+
+中文：
+
+- 鼠标指着小折叠区里的 App 时，提示里同时显示折叠区和 App 的名字。
+
+## Unreleased
+
 ## 0.6.1 — 2027-01-01
 
 - Point at a folder to see which apps have notifications: each app shows its own badge as the icon spreads out.

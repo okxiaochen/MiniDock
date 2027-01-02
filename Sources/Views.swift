@@ -264,8 +264,16 @@ final class Bubble: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    func show(_ text: String, x: CGFloat, y: CGFloat, maxX: CGFloat) {
-        if field.stringValue != text { field.stringValue = text; field.sizeToFit() }
+    /// group 是所在折叠区的名字，用浅色写在前面
+    func show(_ text: String, in group: String? = nil, x: CGFloat, y: CGFloat, maxX: CGFloat) {
+        let lead = group.map { $0 + "  " } ?? ""
+        if field.stringValue != lead + text {
+            let font = NSFont.systemFont(ofSize: 13)
+            let s = NSMutableAttributedString(string: lead, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+            s.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor]))
+            field.attributedStringValue = s
+            field.sizeToFit()
+        }
         let size = NSSize(width: field.frame.width + 20, height: 26)
         frame = NSRect(x: min(max(x - size.width / 2, 4), maxX - size.width - 4), y: y, width: size.width, height: size.height)
         glass.frame = bounds

@@ -532,9 +532,9 @@ final class Dock: NSObject {
                 } else { bubble.isHidden = true }
             } else { bubble.isHidden = true }
         } else if inside, openFolder == nil, !menuOpen, shown == 1, let cell = barCell(p), let tile = tiles[cell] {
-            var text = hoverText(cell)
-            if case .folder(let id) = cell, let app = pointedApp(id, at: p) { text = hoverText(.app(app)) }
-            bubble.show(text, x: tile.x, y: tile.view.frame.maxY + 8, maxX: w)
+            var text = hoverText(cell), group: String?
+            if case .folder(let id) = cell, let app = pointedApp(id, at: p) { group = text; text = hoverText(.app(app)) }
+            bubble.show(text, in: group, x: tile.x, y: tile.view.frame.maxY + 8, maxX: w)
         } else { bubble.isHidden = true }
     }
 
