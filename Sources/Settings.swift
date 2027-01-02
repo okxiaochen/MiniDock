@@ -48,6 +48,18 @@ struct SettingsView: View {
             } footer: {
                 Text(L("Apps appear in their folder when they open. A folder hides while none of its apps are running.", "App 打开后会自动出现在所属的折叠区；里面没有正在运行的 App 时，折叠区会隐藏。")).foregroundStyle(.secondary)
             }
+            Section(L("Finder Folders and Trash", "访达文件夹和废纸篓")) {
+                ForEach(store.config.places) { place in
+                    HStack(spacing: 6) {
+                        if let icon = store.placeIcon(place.path) { Image(decorative: icon, scale: 1).resizable().frame(width: 20, height: 20) }
+                        Text(place.title)
+                        Spacer()
+                        Button { store.removePlace(place.path) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help(L("Remove from Dock", "从 Dock 中移除"))
+                    }
+                }
+                Button(L("Add a Folder…", "添加文件夹…")) { actions.addPlaces() }
+                Toggle(L("Show the Trash", "显示废纸篓"), isOn: $store.config.showTrash)
+            }
             Section(L("Unused Apps", "很久没用的 App")) {
                 Picker(selection: $store.config.idleDays) {
                     Text(L("Never", "不标记")).tag(0)

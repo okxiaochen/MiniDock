@@ -32,6 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         dock.onUpdate = { [weak self] in self?.offerUpdate() }
         dock.onCleanup = { [weak self] in self?.offerQuitIdle() }
+        dock.onDropFiles = { [weak self] in self?.dropFiles($0, to: $1, copy: $2) }
+        dock.onTrashFiles = { [weak self] in self?.trashFiles($0) }
+        store.refreshPlaces()
         Task { await updater.checkInBackground() }
         let updatePoll = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             Task { await self?.updater.checkInBackground() }
@@ -52,7 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let poll = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.store.refresh() }
         poll.tolerance = 2
         store.refreshBadges()
-        let badgePoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.store.refreshBadges() }
+        let badgePoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.store.refreshBadges()
+            self?.store.refreshPlaces()
+        }
         badgePoll.tolerance = 1
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in self?.dock.screenChanged() })
@@ -63,6 +69,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         sigterm?.resume()
 
         if store.config.hideSystemDock { SystemDock.hide() }
+    }
+
+    // 正在移动或拷贝文件时，等做完再退出
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard FileOps.active > 0 else { return .terminateNow }
+        FileOps.onFinish = { app.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ note: Notification) { store.saveUsage(); SystemDock.restore() }
@@ -77,7 +90,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch cell {
         case .place(let path):
             menu.addItem(MenuItem(L("Open", "打开")) { [self] in store.openPlace(path) })
+            guard let place = store.place(path) else { return menu }
+            func choices<T: Equatable>(_ title: String, _ all: [(String, T)], _ now: T, _ set: @escaping (T) -> Void) {
+                let item = NSMenuItem(title: title, action: nil, keyEquivalent: ""), sub = NSMenu()
+                for (name, value) in all { sub.addItem(MenuItem(name, on: value == now) { set(value) }) }
+                item.submenu = sub
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            choices(L("View Content As", "内容显示方式"), Place.View.allCases.map { ($0.title, $0) }, place.view) { [self] v in store.updatePlace(path) { $0.view = v } }
+            choices(L("Sort By", "排序方式"), Place.Sort.allCases.map { ($0.title, $0) }, place.sort) { [self] v in store.updatePlace(path) { $0.sort = v } }
+            choices(L("Display As", "图标显示为"), [(L("Stack", "叠放"), false), (L("Folder", "文件夹"), true)], place.asFolder) { [self] v in store.updatePlace(path) { $0.asFolder = v } }
+            menu.addItem(.separator())
             menu.addItem(MenuItem(L("Remove from Dock", "从 Dock 中移除")) { [self] in store.removePlace(path) })
+            return menu
+        case .file(let path):
+            menu.addItem(MenuItem(L("Open", "打开")) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) })
+            menu.addItem(MenuItem(L("Show in Finder", "在访达中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) })
+            return menu
+        case .trash:
+            menu.addItem(MenuItem(L("Open", "打开")) { [self] in store.openPlace(Trash.path) })
+            if store.trashCount > 0 { menu.addItem(MenuItem(L("Empty Trash…", "清倒废纸篓…")) { [self] in emptyTrash() }) }
+            menu.addItem(.separator())
+            menu.addItem(MenuItem(L("Remove from Dock", "从 Dock 中移除")) { [self] in store.config.showTrash = false })
             return menu
         case .app(let id):
             if store.idle.contains(id) {
@@ -239,6 +274,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    // MARK: 文件
+
+    func dropFiles(_ urls: [URL], to path: String, copy: Bool) {
+        let folder = URL(fileURLWithPath: path)
+        var conflict = FileOps.Conflict.skip
+        let same = FileOps.conflicts(urls, in: folder)
+        if !same.isEmpty {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert(), place = store.place(path)?.title ?? folder.lastPathComponent
+            alert.messageText = same.count == 1
+                ? L("“\(same[0])” already exists in “\(place)”", "“\(place)”里已经有“\(same[0])”")
+                : L("\(same.count) items already exist in “\(place)”", "“\(place)”里已经有 \(same.count) 个同名的项目")
+            alert.informativeText = L("If you replace, the existing ones go to the Trash.", "选择替换时，原有的会移到废纸篓。")
+            alert.addButton(withTitle: L("Keep Both", "都保留"))
+            alert.addButton(withTitle: L("Cancel", "取消")).keyEquivalent = "\u{1b}"
+            alert.addButton(withTitle: L("Replace", "替换"))
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: conflict = .keepBoth
+            case .alertThirdButtonReturn: conflict = .replace
+            default: return
+            }
+        }
+        FileOps.start(urls, to: folder, copy: copy, conflict: conflict) { [self] errors in
+            store.refreshPlaces()
+            if !errors.isEmpty { showError(L("Some items couldn’t be added", "有些项目没能放进去"), errors.prefix(5).joined(separator: "\n")) }
+        }
+    }
+
+    func trashFiles(_ urls: [URL]) {
+        NSWorkspace.shared.recycle(urls) { _, error in
+            DispatchQueue.main.async { [self] in
+                store.refreshPlaces()
+                if let error { showError(L("Couldn’t move to the Trash", "没能移到废纸篓"), error.localizedDescription) }
+            }
+        }
+    }
+
+    func emptyTrash() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L("Permanently delete everything in the Trash?", "永久删除废纸篓里的所有内容？")
+        alert.informativeText = L("You can’t undo this. Finder does the emptying, so macOS may ask you to let MiniDock control Finder.", "删除后无法恢复。清倒由访达完成，macOS 可能会询问是否允许 MiniDock 控制访达。")
+        alert.addButton(withTitle: L("Cancel", "取消"))
+        alert.addButton(withTitle: L("Empty Trash", "清倒废纸篓")).hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        Trash.empty { [self] message in
+            store.refreshPlaces()
+            guard let message else { return }
+            showError(L("Couldn’t empty the Trash", "没能清倒废纸篓"), message.contains("-1743")
+                ? L("Allow MiniDock to control Finder in System Settings → Privacy & Security → Automation, then try again.", "请到“系统设置 → 隐私与安全性 → 自动化”里允许 MiniDock 控制访达，再试一次。") : message)
+        }
+    }
+
     func addPlaces() {
         NSApp.activate(ignoringOtherApps: true)
         let open = NSOpenPanel()
@@ -247,7 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         open.allowsMultipleSelection = true
         open.prompt = L("Add to Dock", "添加到 Dock")
         guard open.runModal() == .OK else { return }
-        open.urls.forEach { store.addPlace($0.path) }
+        open.urls.forEach { store.addPlace(Place(path: $0.path)) }
     }
 
     func promptNewFolder(adding app: String? = nil) {

@@ -21,7 +21,8 @@ struct Config: Codable, Equatable {
     var hideSystemDock = true
     var revealWidth = 0.5       // 屏幕底边中间多宽的一段能唤出 Dock（占屏幕宽度的比例）
     var newAppsInDock = false   // 没归类的 App：false 放进“更多”，true 直接显示在 Dock 上
-    var places: [String] = []   // Dock 右侧的文件夹（路径），例如“下载”
+    var places: [Place] = []    // Dock 右侧的文件夹，例如“下载”
+    var showTrash = true
     var idleDays = 3            // 几天没用的 App 标上月亮，0 表示不标
     var idleIgnored: [String] = []      // 不再建议退出的 App
 }
@@ -39,7 +40,13 @@ extension Config {
         hideSystemDock = try c.decodeIfPresent(Bool.self, forKey: .hideSystemDock) ?? true
         revealWidth = min(max(try c.decodeIfPresent(Double.self, forKey: .revealWidth) ?? 0.5, 0.2), 1)
         newAppsInDock = try c.decodeIfPresent(Bool.self, forKey: .newAppsInDock) ?? false
-        places = try c.decodeIfPresent([String].self, forKey: .places) ?? []
+        // 读不出来时不能抛错，否则整个配置都会被重置。早期测试版只存了路径，其余设置取自系统 Dock。
+        if let saved = try? c.decodeIfPresent([Place].self, forKey: .places) { places = saved }
+        else if let paths = try? c.decodeIfPresent([String].self, forKey: .places) {
+            let known = SystemDock.items().folders
+            places = paths.map { path in known.first { $0.path == path } ?? Place(path: path) }
+        }
+        showTrash = try c.decodeIfPresent(Bool.self, forKey: .showTrash) ?? true
         idleDays = try c.decodeIfPresent(Int.self, forKey: .idleDays) ?? 3
         idleIgnored = try c.decodeIfPresent([String].self, forKey: .idleIgnored) ?? []
         // 早期版本把默认名称直接存成了“更多”
@@ -64,6 +71,7 @@ final class Store: ObservableObject {
             guard config != oldValue else { return }
             if let data = try? JSONEncoder().encode(config) { defaults.set(data, forKey: "config") }
             updateIdle()
+            if config.places != oldValue.places { refreshPlaces() }
             onChange?()
         }
     }
@@ -74,6 +82,12 @@ final class Store: ObservableObject {
     var onChange: (() -> Void)?
     private var installed: [String: AppInfo] = [:]
     private var icons: [String: CGImage] = [:]
+    private(set) var files: [String: [FileItem]] = [:]      // 各个文件夹里的内容，已排好序
+    private(set) var trashCount = 0
+    let thumbnails = Thumbnails()
+    private let placeQueue = DispatchQueue(label: "places")   // 读取时可能在等用户授权，不能占用主线程
+    private var stamps: [String: String] = [:]
+    private var loading: Set<String> = []
 
     init() {
         if let data = defaults.data(forKey: "config"), let saved = try? JSONDecoder().decode(Config.self, from: data) {
@@ -124,7 +138,7 @@ final class Store: ObservableObject {
     /// 访达的“添加到 Dock”只会加到系统 Dock，这里把新加的 App 和文件夹同步过来。
     /// 第一次运行时只带上系统 Dock 里的文件夹（App 在首次启动时已经带过了）。
     private func syncSystemDock() {
-        let items = SystemDock.items(), all = items.apps + items.folders
+        let items = SystemDock.items(), all = items.apps + items.folders.map(\.path)
         let seen = defaults.stringArray(forKey: "systemDockSeen")
         guard all != seen else { return }
         defaults.set(all, forKey: "systemDockSeen")
@@ -132,17 +146,62 @@ final class Store: ObservableObject {
         guard seen == nil || config.hideSystemDock else { return }
         let old = Set(seen ?? items.apps)
         for id in items.apps where !old.contains(id) && !config.apps.contains(id) { pin(id) }
-        for path in items.folders where !old.contains(path) { addPlace(path) }
+        for place in items.folders where !old.contains(place.path) { addPlace(place) }
     }
 
-    func addPlace(_ path: String) { if !config.places.contains(path) { config.places.append(path) } }
-    func removePlace(_ path: String) { config.places.removeAll { $0 == path } }
+    func place(_ path: String) -> Place? { config.places.first { $0.path == path } }
+    func addPlace(_ place: Place) { if self.place(place.path) == nil { config.places.append(place) } }
+    func removePlace(_ path: String) { config.places.removeAll { $0.path == path } }
+    func updatePlace(_ path: String, _ change: (inout Place) -> Void) {
+        if let i = config.places.firstIndex(where: { $0.path == path }) { change(&config.places[i]) }
+    }
+    func movePlace(_ path: String, to index: Int) {
+        var places = config.places
+        guard let from = places.firstIndex(where: { $0.path == path }) else { return }
+        let item = places.remove(at: from)
+        places.insert(item, at: min(index, places.count))
+        config.places = places
+    }
+
+    /// 文件夹有变化时重新读取。显示成文件夹图标的，点开时才读。
+    func refreshPlaces() {
+        for place in config.places where !place.asFolder { loadPlace(place) }
+        DispatchQueue.global(qos: .utility).async {
+            let count = Trash.count()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, count != self.trashCount else { return }
+                self.trashCount = count
+                self.onChange?()
+            }
+        }
+    }
+
+    /// done：用户点开时传入，读完后调用；这时即使没有变化也会重读一次
+    func loadPlace(_ place: Place, done: (([FileItem]?) -> Void)? = nil) {
+        let path = place.path, sort = place.sort, last = stamps[path]
+        if done == nil { guard loading.insert(path).inserted else { return } }
+        placeQueue.async {
+            var s = stat()
+            let found = stat(path, &s) == 0
+            let stamp = "\(found)|\(s.st_mtimespec.tv_sec).\(s.st_mtimespec.tv_nsec)|\(sort.rawValue)"
+            let same = stamp == last && done == nil
+            let items = same ? nil : FileItem.list(path, sort: sort)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if done == nil { self.loading.remove(path) }
+                if !same {
+                    self.stamps[path] = stamp
+                    if self.files[path] != items { self.files[path] = items; self.onChange?() }
+                }
+                done?(items)
+            }
+        }
+    }
     func openPlace(_ path: String) { if !NSWorkspace.shared.open(URL(fileURLWithPath: path)) { NSSound.beep() } }
 
     func placeIcon(_ path: String) -> CGImage? {
         if let image = icons[path] { return image }
-        var rect = NSRect(x: 0, y: 0, width: 256, height: 256)
-        let image = NSWorkspace.shared.icon(forFile: path).cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        let image = fileIcon(path)
         icons[path] = image
         return image
     }
@@ -280,14 +339,17 @@ enum SystemDock {
     private static let backupKey = "systemDockBackup"
 
     /// 系统 Dock 里固定的 App（标识）和文件夹（路径）
-    static func items() -> (apps: [String], folders: [String]) {
+    static func items() -> (apps: [String], folders: [Place]) {
         func tiles(_ key: String) -> [[String: Any]] { CFPreferencesCopyAppValue(key as CFString, domain as CFString) as? [[String: Any]] ?? [] }
         let apps = tiles("persistent-apps").compactMap { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
-        let folders = tiles("persistent-others").compactMap { tile -> String? in
+        let folders = tiles("persistent-others").compactMap { tile -> Place? in
             guard tile["tile-type"] as? String == "directory-tile",
-                  let file = (tile["tile-data"] as? [String: Any])?["file-data"] as? [String: Any],
+                  let data = tile["tile-data"] as? [String: Any], let file = data["file-data"] as? [String: Any],
                   let text = file["_CFURLString"] as? String else { return nil }
-            return text.hasPrefix("/") ? text : URL(string: text).flatMap { $0.isFileURL ? $0.path : nil }
+            guard let path = text.hasPrefix("/") ? text : URL(string: text).flatMap({ $0.isFileURL ? $0.path : nil }) else { return nil }
+            func number(_ key: String) -> Int { (data[key] as? NSNumber)?.intValue ?? -1 }
+            return Place(path: path, view: Place.View(rawValue: number("showas")) ?? .automatic,
+                         sort: Place.Sort(rawValue: number("arrangement")) ?? .added, asFolder: number("displayas") == 1)
         }
         return (apps, folders)
     }

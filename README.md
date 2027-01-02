@@ -13,13 +13,14 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 - **Drag to arrange.** Drag icons to reorder them, or in and out of folders. Drag an icon off the Dock to remove it.
 - **Notification badges.** Each app shows its badge, and a folder shows the total for the apps inside.
 - **Clear out unused apps.** Apps that have been open for days without being used show a small moon. Quit them one by one, or several at once from a folder. Nothing quits on its own.
-- **Finder folders.** Keep Downloads and other folders in the Dock, and click to open them in Finder.
+- **Finder folders.** Keep Downloads and other folders in the Dock, and open them as a fan, grid or list, like in the system Dock. Drag files out of them or onto them.
+- **A Trash that fills up.** The more items in the Trash, the fuller it looks.
 - **Feels like the Dock.** It hides at the edge of the screen, icons grow under the pointer, and it uses Liquid Glass on macOS 26.
 - **Hides the system Dock.** Your original Dock settings come back when you quit MiniDock.
 - **Updates itself.** When a new version is out, an update icon appears in the Dock. Click it to install.
 - **English and Chinese.** MiniDock follows your system language, and uses English if that is neither.
 
-MiniDock works without any special permissions. One optional feature asks for Accessibility: see [Permissions and privacy](#permissions-and-privacy).
+MiniDock works without any special permissions. A few optional features ask for one when you use them: see [Permissions and privacy](#permissions-and-privacy).
 
 <p align="center"><img src="docs/en-hover.png" width="800" alt="Icons growing under the pointer"></p>
 
@@ -37,7 +38,7 @@ You can also clear the block in Terminal:
 xattr -dr com.apple.quarantine /Applications/MiniDock.app
 ```
 
-The first time it runs, MiniDock starts with the apps you had pinned in the system Dock.
+The first time it runs, MiniDock starts with the apps and folders you had in the system Dock.
 
 ## Use
 
@@ -49,6 +50,10 @@ The first time it runs, MiniDock starts with the apps you had pinned in the syst
 | Move an app | Drag it, or right-click it and choose **Move to Folder** |
 | Quit an app | Right-click it and choose **Quit** |
 | Add a Finder folder | Right-click an empty part of the Dock and choose **Add a Finder Folder…**, or use **Add to Dock** in Finder |
+| Change how a Finder folder opens | Right-click it and choose **View Content As**, **Sort By** or **Display As** |
+| Move or copy a file into a folder | Drag it onto the folder in the Dock. Hold ⌥ to copy. |
+| Delete a file, or empty the Trash | Drag the file onto the Trash, or right-click the Trash and choose **Empty Trash…** |
+| Quit apps you haven’t used lately | Right-click an app with a moon, or open its folder and click **Clean Up** |
 | Find the settings when you can’t see the Dock | Open MiniDock again |
 
 <p align="center"><img src="docs/en-settings.png" width="460" alt="MiniDock settings"></p>
@@ -65,11 +70,16 @@ The first time it runs, MiniDock starts with the apps you had pinned in the syst
 
 **Pointer.** MiniDock follows the pointer’s position and clicks so it knows when to show and hide. This needs no permission, and nothing is recorded.
 
+**Files (optional).** macOS may ask whether MiniDock can access Downloads or another folder you put in the Dock. MiniDock uses this to show the files and their previews, and to move or copy files you drop there. If you don’t allow it, clicking the folder opens it in Finder.
+
+**Finder (optional).** Finder does the work when you choose **Empty Trash…**, so macOS asks once whether MiniDock can control Finder.
+
 **Network.** MiniDock goes online only to check GitHub for updates and download them. You can turn automatic checks off in Settings. It has no analytics, and your apps, when you last used them, badges and settings stay on your Mac.
 
 ## Limits
 
-- It has no window previews or Trash, and you can’t drop files on icons.
+- It has no window previews, and you can’t drop files on app icons.
+- The Trash counts items, not their size, and doesn’t include the Trash on external drives.
 - It appears only on the main display.
 - Badges and some of the glass effects rely on parts of macOS that Apple doesn’t document, so a macOS update could affect them.
 

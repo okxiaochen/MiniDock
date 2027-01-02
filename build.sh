@@ -24,6 +24,20 @@ cat > "$A/Info.plist" <<P
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>LSUIElement</key><true/>
+<key>NSDownloadsFolderUsageDescription</key><string>MiniDock shows the files in folders you keep in the Dock.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>MiniDock shows the files in folders you keep in the Dock.</string>
+<key>NSDesktopFolderUsageDescription</key><string>MiniDock shows the files in folders you keep in the Dock.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>MiniDock shows the files in folders you keep in the Dock.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>MiniDock shows the files in folders you keep in the Dock.</string>
+<key>NSAppleEventsUsageDescription</key><string>MiniDock asks Finder to empty the Trash when you choose Empty Trash.</string>
 </dict></plist>
 P
+# 权限提示的中文说明
+mkdir -p "$A/Resources/zh-Hans.lproj" "$A/Resources/en.lproj"
+: > "$A/Resources/en.lproj/InfoPlist.strings"
+{
+  for k in Downloads Documents Desktop; do echo "\"NS${k}FolderUsageDescription\" = \"MiniDock 会显示你放在 Dock 上的文件夹里的文件。\";"; done
+  for k in Removable Network; do echo "\"NS${k}VolumesUsageDescription\" = \"MiniDock 会显示你放在 Dock 上的文件夹里的文件。\";"; done
+  echo "\"NSAppleEventsUsageDescription\" = \"你选择清倒废纸篓时，MiniDock 会让访达来完成。\";"
+} > "$A/Resources/zh-Hans.lproj/InfoPlist.strings"
 codesign --force -s "${SIGN_IDENTITY:--}" "$OUT"

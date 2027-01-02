@@ -168,6 +168,15 @@ final class IconView: NSView {
         badgeView.frame = NSRect(x: bounds.width - w + h * 0.06, y: bounds.height - h + h * 0.06, width: w, height: h)
     }
 
+    /// 直接放在桌面上时加一圈柔和的阴影
+    func castShadow() {
+        let soft = NSShadow()
+        soft.shadowColor = NSColor(white: 0, alpha: 0.28)
+        soft.shadowBlurRadius = 9
+        soft.shadowOffset = NSSize(width: 0, height: -3)
+        shadow = soft
+    }
+
     init(label: String) {
         super.init(frame: .zero)
         wantsLayer = true
@@ -242,10 +251,11 @@ final class RevealHint: NSView {
 }
 
 final class Bubble: NSView {
-    private let glass = makeGlass(radius: 9)
+    private let glass: NSView
     private let field = NSTextField(labelWithString: "")
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(radius: CGFloat = 9) {
+        glass = makeGlass(radius: radius)
+        super.init(frame: .zero)
         field.font = .systemFont(ofSize: 13)
         addSubview(glass)
         addSubview(field)
@@ -310,4 +320,36 @@ private func symbolIcon(_ name: String, _ color: NSColor) -> CGImage? {
         return true
     }
     return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+}
+
+private var drawnIcons: [String: CGImage] = [:]
+private func drawnIcon(_ key: String, dark: Bool, symbol: String, size: CGFloat, color: NSColor, _ background: @escaping (NSRect) -> Void) -> CGImage? {
+    let id = key + (dark ? "-dark" : "")
+    if let image = drawnIcons[id] { return image }
+    let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold).applying(.init(paletteColors: [color]))
+    let mark = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+    let image = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { rect in
+        background(rect)
+        if let mark { mark.draw(in: NSRect(x: (256 - mark.size.width) / 2, y: (256 - mark.size.height) / 2, width: mark.size.width, height: mark.size.height)) }
+        return true
+    }.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    drawnIcons[id] = image
+    return image
+}
+
+/// 扇形最上面“在访达中打开”的圆形箭头
+func finderArrow(dark: Bool) -> CGImage? {
+    drawnIcon("arrow", dark: dark, symbol: "arrowshape.turn.up.right.fill", size: 118, color: NSColor(white: dark ? 0.85 : 0.42, alpha: 1)) { rect in
+        let circle = NSBezierPath(ovalIn: rect.insetBy(dx: 3, dy: 3))
+        NSColor(white: dark ? 0.25 : 0.94, alpha: 1).setFill(); circle.fill()
+        NSColor(white: dark ? 0.5 : 0.7, alpha: 1).setStroke(); circle.lineWidth = 3; circle.stroke()
+    }
+}
+
+/// 文件夹展开时，Dock 上的图标变成收起的箭头
+func closeStackIcon(dark: Bool) -> CGImage? {
+    drawnIcon("close", dark: dark, symbol: "chevron.down", size: 84, color: dark ? .white : .black) { rect in
+        NSColor(white: dark ? 1 : 0, alpha: 0.16).setFill()
+        NSBezierPath(roundedRect: rect.insetBy(dx: 25, dy: 25), xRadius: 47, yRadius: 47).fill()
+    }
 }

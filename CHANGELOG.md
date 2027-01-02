@@ -3,12 +3,16 @@
 ## Unreleased
 
 - Apps you haven’t used for 3 days now show a small moon. Right-click one to quit it, or click Clean Up in a folder to quit several at once. You can change the number of days or turn this off in Settings.
-- The Dock can now show Finder folders such as Downloads. Folders in your system Dock are added automatically, and so is anything you add with Finder’s Add to Dock.
+- The Dock can now show Finder folders such as Downloads, as a fan, grid or list. Drag files out of a folder or onto it. Folders in your system Dock are added automatically, and so is anything you add with Finder’s Add to Dock.
+- The Dock now has a Trash that looks fuller as more items go in. Drag files onto it to delete them, or right-click to empty it.
+- macOS may ask whether MiniDock can access your Downloads folder. This is only for showing the files in it.
 
 中文：
 
 - 3 天没用的 App，图标右下角会出现小月亮。右键可以退出它，或在折叠区里点“清理”一次退出几个。天数可以在设置里调整，也可以关掉。
-- Dock 上可以放“下载”这样的访达文件夹。系统 Dock 里的文件夹会自动带过来，在访达里用“添加到 Dock”加的也会。
+- Dock 上可以放“下载”这样的访达文件夹，用扇形、网格或列表展开，文件可以拖出来，也可以拖进去。系统 Dock 里的文件夹会自动带过来，在访达里用“添加到 Dock”加的也会。
+- Dock 上有了废纸篓，里面的东西越多，看起来越满。把文件拖上去就能删除，右键可以清倒。
+- macOS 可能会询问是否允许 MiniDock 访问“下载”文件夹，这只用来显示里面的文件。
 
 ## 0.4.4 — 2027-01-01
 
