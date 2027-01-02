@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Quit is now the last item when you right-click an app, and it names the app. In small folders, MiniDock’s own options moved into a MiniDock submenu, so the menu is much shorter.
+
+中文：
+
+- 右键 App 时，“退出”放到了菜单最底下，并写明 App 的名字。在小折叠区里，MiniDock 自己的选项收进了“MiniDock”子菜单，菜单短了很多。
+
 ## 0.6.2 — 2027-01-01
 
 - Pointing at an app in a small folder shows the folder’s name along with the app’s.

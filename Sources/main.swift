@@ -94,7 +94,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu.addItem(MenuItem(L("MiniDock Settings…", "MiniDock 设置…")) { [self] in showSettings() })
         default: break
         }
+        // 隐藏和退出放在最底下，离鼠标最近，也和系统 Dock 一致
+        if let id = menuApp(cell), store.running[id] != nil {
+            menu.addItem(.separator())
+            menu.addItem(MenuItem(L("Hide", "隐藏窗口")) { [self] in store.hide(id) })
+            if id != Store.finder {
+                let name = store.info(id)?.name ?? id
+                menu.addItem(MenuItem(L("Quit \(name)", "退出 \(name)")) { [self] in store.quit(id) })
+            }
+        }
         return menu
+    }
+
+    /// 右键菜单针对的 App：图标本身，或折叠区里唯一的、鼠标指着的那个
+    private func menuApp(_ cell: Cell?) -> String? {
+        switch cell {
+        case .app(let id): return id
+        case .folder(let id): return store.soleApp(id) ?? dock.pointedApp(id)
+        default: return nil
+        }
     }
 
     private func cellMenu(_ cell: Cell?, in folder: String?) -> NSMenu {
@@ -148,11 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             move.submenu = sub
             menu.addItem(move)
             if pinned, id != Store.finder { menu.addItem(MenuItem(L("Remove from Dock", "从常用中移除")) { [self] in store.unassign(id) }) }
-            if store.running[id] != nil {
-                menu.addItem(.separator())
-                menu.addItem(MenuItem(L("Hide", "隐藏窗口")) { [self] in store.hide(id) })
-                if id != Store.finder { menu.addItem(MenuItem(L("Quit", "退出")) { [self] in store.quit(id) }) }
-            } else {
+            if store.running[id] == nil {       // 在运行时，隐藏和退出由 menu(_:in:) 加在最底下
                 menu.addItem(.separator())
                 menu.addItem(MenuItem(L("Open", "打开")) { [self] in store.open(id) })
             }
@@ -185,19 +199,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu.addItem(MenuItem(L("Update to \(release.version)…", "更新到 \(release.version)…")) { [self] in offerUpdate() })
             menu.addItem(.separator())
         }
+        // 菜单针对某个 App 时，MiniDock 自己的选项收进子菜单，免得盖过 App 的选项
+        let general = menuApp(cell) == nil ? menu : NSMenu()
         let c = store.config
-        menu.addItem(MenuItem(L("Automatically Hide and Show", "自动隐藏"), on: c.autoHide) { [self] in store.config.autoHide.toggle() })
-        menu.addItem(MenuItem(L("Enlarge Icons on Hover", "鼠标经过时放大图标"), on: c.magnify) { [self] in store.config.magnify.toggle() })
-        menu.addItem(MenuItem(L("Hide the System Dock", "隐藏系统 Dock"), on: c.hideSystemDock) { [self] in setHideSystemDock(!c.hideSystemDock) })
-        menu.addItem(MenuItem(L("Open at Login", "登录时启动"), on: LoginItem.enabled) { [self] in setLogin(!LoginItem.enabled) })
-        menu.addItem(.separator())
-        menu.addItem(MenuItem(L("New Folder…", "新建折叠区…")) { [self] in promptNewFolder() })
-        menu.addItem(MenuItem(L("Organize Apps…", "自动整理…")) { [self] in showSorter() })
-        if store.lastSort != nil { menu.addItem(MenuItem(L("Undo Organize", "撤销整理")) { [self] in store.undoSort() }) }
-        menu.addItem(MenuItem(L("Add a Finder Folder…", "添加访达文件夹…")) { [self] in addPlaces() })
-        menu.addItem(MenuItem(L("Settings…", "设置…")) { [self] in showSettings() })
-        menu.addItem(.separator())
-        menu.addItem(MenuItem(L("Quit MiniDock", "退出 MiniDock")) { NSApp.terminate(nil) })
+        general.addItem(MenuItem(L("Automatically Hide and Show", "自动隐藏"), on: c.autoHide) { [self] in store.config.autoHide.toggle() })
+        general.addItem(MenuItem(L("Enlarge Icons on Hover", "鼠标经过时放大图标"), on: c.magnify) { [self] in store.config.magnify.toggle() })
+        general.addItem(MenuItem(L("Hide the System Dock", "隐藏系统 Dock"), on: c.hideSystemDock) { [self] in setHideSystemDock(!c.hideSystemDock) })
+        general.addItem(MenuItem(L("Open at Login", "登录时启动"), on: LoginItem.enabled) { [self] in setLogin(!LoginItem.enabled) })
+        general.addItem(.separator())
+        general.addItem(MenuItem(L("New Folder…", "新建折叠区…")) { [self] in promptNewFolder() })
+        general.addItem(MenuItem(L("Organize Apps…", "自动整理…")) { [self] in showSorter() })
+        if store.lastSort != nil { general.addItem(MenuItem(L("Undo Organize", "撤销整理")) { [self] in store.undoSort() }) }
+        general.addItem(MenuItem(L("Add a Finder Folder…", "添加访达文件夹…")) { [self] in addPlaces() })
+        general.addItem(MenuItem(L("Settings…", "设置…")) { [self] in showSettings() })
+        general.addItem(.separator())
+        general.addItem(MenuItem(L("Quit MiniDock", "退出 MiniDock")) { NSApp.terminate(nil) })
+        if general !== menu {
+            let item = NSMenuItem(title: "MiniDock", action: nil, keyEquivalent: "")
+            item.submenu = general
+            menu.addItem(item)
+        }
         return menu
     }
 

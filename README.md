@@ -68,7 +68,7 @@ The first time it runs, MiniDock starts with the apps and folders you had in the
 | Hide the divider | In Settings, turn off **Show a divider before folders** |
 | See a small folder as a list | Right-click it and choose **Open Folder** |
 | Move an app | Drag it, or right-click it and choose **Move to Folder** |
-| Quit an app | Right-click it and choose **Quit** |
+| Quit an app | Right-click it and choose **Quit** at the bottom |
 | Add a Finder folder | Right-click a folder or an empty part of the Dock and choose **Add a Finder Folder…**, or use **Add to Dock** in Finder |
 | Change how a Finder folder opens | Right-click it and choose **View Content As**, **Sort By** or **Display As** |
 | Move or copy a file into a folder | Drag it onto the folder in the Dock. Hold ⌥ to copy. |
