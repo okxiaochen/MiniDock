@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Point at a folder to see which apps have notifications: each app shows its own badge as the icon spreads out.
+- In a folder with two to four apps, click an app right on the spread-out icon to open it. To see the folder as a list, right-click it and choose Open Folder.
+
+中文：
+
+- 鼠标移到折叠区上，就能看到是哪个 App 有通知：图标散开时，每个 App 显示自己的角标。
+- 折叠区里有两到四个 App 时，图标散开后点哪个就打开哪个，不用再展开列表。想看列表，右键选“展开折叠区”。
+
 ## 0.6.0 — 2027-01-01
 
 - Folder icons are calmer: with three or more apps they stay piled up, and spread out when you point at them.

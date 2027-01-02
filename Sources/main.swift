@@ -163,6 +163,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let own = cellMenu(.app(app), in: id)
                 while let item = own.items.first { own.removeItem(item); menu.addItem(item) }
                 menu.addItem(.separator())
+            } else if let app = dock.pointedApp(id) {      // 右键散开的某个 App：先列出它的菜单
+                let own = cellMenu(.app(app), in: id)
+                let title = NSMenuItem(title: store.info(app)?.name ?? app, action: nil, keyEquivalent: "")
+                title.isEnabled = false
+                menu.addItem(title)
+                while let item = own.items.first { own.removeItem(item); menu.addItem(item) }
+                menu.addItem(.separator())
+                menu.addItem(MenuItem(L("Open Folder", "展开折叠区")) { [self] in dock.toggleFolder(id) })
             }
             menu.addItem(MenuItem(L("Rename…", "重命名…")) { [self] in
                 if let name = ask(L("Rename Folder", "重命名折叠区"), value: f.title), let i = store.config.folders.firstIndex(where: { $0.id == id }) {

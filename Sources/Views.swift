@@ -139,6 +139,8 @@ final class IconView: NSView {
             placeBadge()
         }
     }
+    /// 折叠区图标散开时，总数淡出，换成各个 App 自己的角标
+    var badgeAlpha: CGFloat = 1 { didSet { if badgeAlpha != oldValue { badgeView.alphaValue = badgeAlpha } } }
     private var moonLayer: CALayer?
     /// 很久没用：右下角显示月亮，和右上角的角标错开
     var moon = false {
@@ -288,13 +290,25 @@ func cardImage(_ icon: CGImage, dark: Bool) -> CGImage? {
     return ctx.makeImage()
 }
 
-/// 折叠区图标，用 cardImage 画好的图标拼成。平时摞着，最前面的一张最大；spread 从 0 到 1 时散开，能看清前四个。
-func folderImage(icons: [(id: String, image: CGImage)], spread: CGFloat, dark: Bool) -> CGImage? {
+/// 折叠区图标，用 cardImage 画好的图标拼成。平时摞着，最前面的一张最大；spread 从 0 到 1 时散开，能看清前四个，
+/// 各自的未读数也跟着显示出来。有未读的排在前面，所以先放右边：角标在外侧，不会和别的图标混淆。
+typealias FolderSpot = (x: CGFloat, y: CGFloat, size: CGFloat, angle: CGFloat)     // 中心、可见大小、角度
+
+/// 两到四个 App 散开后的位置（256×256）：从左到右、从上到下。点击时也按它判断点中了哪个。
+func folderSpots(_ count: Int) -> [FolderSpot] {
+    switch count {
+    case 2: return [(70, 128, 106, 6), (186, 128, 106, -6)]
+    case 3: return [(66, 158, 102, 10), (190, 158, 102, -10), (128, 80, 100, 0)]
+    default: return [(72, 172, 94, 10), (184, 172, 94, -10), (80, 80, 94, 4), (176, 80, 94, -4)]
+    }
+}
+
+/// slots 是各个 App 散开后的位置编号；不传就按 icons 的顺序
+func folderImage(icons: [(id: String, image: CGImage, badge: String?)], slots: [Int]? = nil, spread: CGFloat, dark: Bool) -> CGImage? {
     guard let ctx = CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0,
                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
     ctx.interpolationQuality = .high
-    typealias Spot = (x: CGFloat, y: CGFloat, size: CGFloat, angle: CGFloat)     // 中心、可见大小、角度
-    var pile: [Spot], open: [Spot]
+    var pile: [FolderSpot], open: [FolderSpot]
     switch icons.count {
     case 0, 1:      // 只在往里拖 App 时出现，画个框表示可以放进去
         ctx.addPath(CGPath(roundedRect: CGRect(x: 25, y: 25, width: 206, height: 206), cornerWidth: 47, cornerHeight: 47, transform: nil))
@@ -304,15 +318,18 @@ func folderImage(icons: [(id: String, image: CGImage)], spread: CGFloat, dark: B
         open = pile
     case 2:         // 两个并排就看得清，不用摞
         pile = [(76, 122, 110, 11), (178, 132, 110, -11)]
-        open = pile
+        if let slots { pile = slots.map { pile[$0] } }      // 本来就并排，左右不要对调
+        open = folderSpots(2)
     case 3:
         pile = [(124, 104, 134, -4), (82, 138, 112, 17), (176, 134, 110, -13)]
-        open = [(128, 80, 100, 0), (66, 158, 102, 10), (190, 158, 102, -10)]
+        open = folderSpots(3)
     default:
         pile = icons.count == 4 ? [(124, 104, 134, -4), (82, 138, 112, 17), (176, 134, 110, -13), (132, 170, 100, 6)]
             : [(124, 106, 122, -5), (86, 126, 110, 21), (172, 120, 108, -9), (80, 160, 96, -13), (180, 156, 96, -30)]
-        open = [(80, 80, 94, 4), (176, 80, 94, -4), (72, 172, 94, 10), (184, 172, 94, -10), (128, 128, 80, 0)]
+        open = [(184, 172, 94, -10), (176, 80, 94, -4), (72, 172, 94, 10), (80, 80, 94, 4), (128, 128, 80, 0)]
     }
+    if let slots { open = slots.map { folderSpots(slots.count)[$0] } }      // 和点击时判断的位置一致
+    var marks: [(text: String, x: CGFloat, y: CGFloat)] = []
     for i in pile.indices.reversed() where i < icons.count {
         // 每个 App 有自己的歪法，看着随意，但同一个 App 不会每次都变
         let hash = icons[i].id.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
@@ -327,6 +344,23 @@ func folderImage(icons: [(id: String, image: CGImage)], spread: CGFloat, dark: B
         let s = mix(a.size, b.size) * 320 / 206     // 图标自带留白，外面还有一圈阴影
         ctx.draw(icons[i].image, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s))
         ctx.restoreGState()
+        if spread > 0, i < 4, let text = icons[i].badge {
+            let half = mix(a.size, b.size) / 2 - 14
+            var x = mix(a.x, b.x) + jitter(24) * 8 + half
+            if b.x < 128 { x = min(x, x + 20 - BadgeView.width(text, height: 58) / 2) }      // 左边的数字往里收，别盖到右边的图标
+            marks.append((text, x, mix(a.y, b.y) + jitter(40) * 8 + half))
+        }
+    }
+    // 角标最后画，不歪，也不会被别的图标盖住
+    if !marks.isEmpty {
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        defer { NSGraphicsContext.current = previous }
+        ctx.setAlpha(spread)
+        for mark in marks {
+            let h: CGFloat = 58, w = BadgeView.width(mark.text, height: h)
+            BadgeView.draw(mark.text, in: NSRect(x: min(mark.x - w / 2, 255 - w), y: min(mark.y - h / 2, 255 - h), width: w, height: h))
+        }
     }
     return ctx.makeImage()
 }

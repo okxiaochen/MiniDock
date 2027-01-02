@@ -405,6 +405,7 @@ final class Dock: NSObject {
                 busy = approach(&tile.spread, hoverX.map { abs($0 - center) <= widths[i] / 2 } ?? false ? 1 : 0, dt, rate: 14, eps: 0.02) || busy
                 tile.view.image = sole.flatMap(store.icon) ?? image(forFolder: id, spread: tile.spread)
                 tile.view.badge = store.folder(id).flatMap(store.badge)
+                tile.view.badgeAlpha = sole == nil ? 1 - tile.spread : 1
                 tile.view.moon = hasIdle(id)
             } else if case .place(let path) = cell { tile.view.image = openFolder == path ? closeStackIcon(dark: root.effectiveAppearance.isDark) : image(forPlace: path)
             } else if cell == .trash { tile.view.image = Trash.image(store.trashCount, root.effectiveAppearance)
@@ -450,6 +451,16 @@ final class Dock: NSObject {
         return store.soleApp(folder)
     }
 
+    /// 折叠区里有两到四个 App 时，散开后能直接点：离鼠标最近的那个
+    private func pointedApp(_ folder: String, at p: NSPoint) -> String? {
+        guard drag == nil, let f = store.folder(folder), let frame = tiles[.folder(folder)]?.view.frame, frame.width > 0 else { return nil }
+        let apps = store.contents(f)
+        guard (2...4).contains(apps.count) else { return nil }
+        let x = (p.x - frame.minX) / frame.width * 256, y = (p.y - frame.minY) / frame.height * 256
+        return zip(apps, folderSpots(apps.count)).min { hypot($0.1.x - x, $0.1.y - y) < hypot($1.1.x - x, $1.1.y - y) }?.0
+    }
+    func pointedApp(_ folder: String) -> String? { pointedApp(folder, at: localMouse()) }
+
     private func hasIdle(_ folder: String) -> Bool {
         guard !store.idle.isEmpty, let f = store.folder(folder) else { return false }
         return store.contents(f).contains(where: store.idle.contains)
@@ -475,11 +486,14 @@ final class Dock: NSObject {
     private func image(forFolder id: String, spread: CGFloat = 0) -> CGImage? {
         guard let folder = store.folder(id) else { return nil }
         let apps = store.thumbnail(folder).filter { store.icon($0.id) != nil }
-        let key = apps.map(\.id).joined(separator: ","), steps: CGFloat = 20
-        let step = apps.count < 3 ? 0 : Int((spread * steps).rounded())
+        // 能直接点的时候，散开后的位置固定按名称排，不随最近使用变动
+        let order = store.contents(folder)
+        let slots = (2...4).contains(apps.count) && order.count == apps.count ? apps.compactMap { order.firstIndex(of: $0.id) } : nil
+        let key = apps.map { $0.id + "=" + (store.badges[$0.id] ?? "") }.joined(separator: ","), steps: CGFloat = 20
+        let step = apps.count < 2 ? 0 : Int((spread * steps).rounded())
         if folderFrames[id]?.key != key { folderFrames[id] = (key, [:]) }
         if let ready = folderFrames[id]?.frames[step] { return ready }
-        let image = folderImage(icons: apps.compactMap { app in card(app.id).map { (id: app.id, image: $0) } }, spread: CGFloat(step) / steps, dark: root.effectiveAppearance.isDark)
+        let image = folderImage(icons: apps.compactMap { app in card(app.id).map { (id: app.id, image: $0, badge: store.badges[app.id]) } }, slots: slots, spread: CGFloat(step) / steps, dark: root.effectiveAppearance.isDark)
         folderFrames[id]?.frames[step] = image
         return image
     }
@@ -518,7 +532,9 @@ final class Dock: NSObject {
                 } else { bubble.isHidden = true }
             } else { bubble.isHidden = true }
         } else if inside, openFolder == nil, !menuOpen, shown == 1, let cell = barCell(p), let tile = tiles[cell] {
-            bubble.show(hoverText(cell), x: tile.x, y: tile.view.frame.maxY + 8, maxX: w)
+            var text = hoverText(cell)
+            if case .folder(let id) = cell, let app = pointedApp(id, at: p) { text = hoverText(.app(app)) }
+            bubble.show(text, x: tile.x, y: tile.view.frame.maxY + 8, maxX: w)
         } else { bubble.isHidden = true }
     }
 
@@ -883,9 +899,9 @@ final class Dock: NSObject {
             cancelPress()
             // 拖起折叠区图标时已经把它收起了，别再展开
             if case .folder(let id) = pressed.cell, folderAtPress == id { return wake() }
-            click(pressed.cell)
+            click(pressed.cell, at: p)
         } else if drag != nil { updateDrag(p); drop(p) }
-        else if let pressed, let now = hit(p), now.0 == pressed.cell, now.1 == pressed.folder { click(pressed.cell) }
+        else if let pressed, let now = hit(p), now.0 == pressed.cell, now.1 == pressed.folder { click(pressed.cell, at: p) }
         wake()
     }
 
@@ -902,13 +918,18 @@ final class Dock: NSObject {
         press = nil
     }
 
-    private func click(_ cell: Cell) {
+    private func click(_ cell: Cell, at p: NSPoint? = nil) {
         switch cell {
         case .app(let id):
             if store.running[id] == nil { tiles[cell]?.bounceStart = CACurrentMediaTime() }
             closeFolder()
             store.open(id)
-        case .folder(let id): if let app = soleApp(id) { closeFolder(); store.open(app) } else { toggleFolder(id) }
+        case .folder(let id):
+            if let app = soleApp(id) { closeFolder(); store.open(app) }
+            else if let p, let app = pointedApp(id, at: p) {
+                // 别的折叠区还展开着时图标没有散开，先收起来，看清了再点
+                if openFolder != nil { closeFolder() } else { store.open(app) }
+            } else { toggleFolder(id) }
         case .place(let path): if openFolder == path { closeFolder() } else { closeFolder(); showPlace(path) }
         case .file(let path):
             closeFolder()

@@ -85,11 +85,12 @@ final class BadgeView: NSView {
         text == "•" ? height : max(height, string(text, height).size().width + height * 0.55)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_ dirtyRect: NSRect) { Self.draw(text, in: bounds) }
+    static func draw(_ text: String, in rect: NSRect) {
         NSColor.systemRed.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
         guard text != "•" else { return }
-        let s = Self.string(text, bounds.height), size = s.size()
-        s.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
+        let s = string(text, rect.height), size = s.size()
+        s.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
     }
 }

@@ -3,7 +3,7 @@
 <p align="center">A small Dock for macOS that keeps the apps you use in view and tucks the rest into folders.</p>
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p align="center"><img src="docs/en-demo.gif" width="800" alt="A 19-second tour of MiniDock: folders, cleaning up unused apps, Downloads and the Trash"></p>
+<p align="center"><img src="docs/en-demo.gif" width="800" alt="A 23-second tour of MiniDock: folders, cleaning up unused apps, Downloads and the Trash"></p>
 
 Some apps stay open all day even though you rarely look at them, and each one takes a place in the Dock. MiniDock replaces the Dock with one that shows your chosen apps and collects every other running app in a folder you can open when you need it.
 
@@ -12,9 +12,9 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 - **Folders that remember.** Put an app in a folder once, and it appears there each time it opens. A folder with one app running looks and works like that app, and it hides when there are none. Apps you haven’t sorted go to More, or straight to the Dock if you prefer.
 - **Sorts apps for you.** Organize Apps suggests a folder for each app, such as Communication or Utilities. Check the list, sort them in one click, and undo it if you change your mind. New apps can be sorted as you open them. This happens on your Mac, unless you choose to ask an AI.
 - **Or ask your own AI.** Say how you want apps grouped, such as “split work and personal”. MiniDock can ask Claude Code if you have it. With any other AI app, copy the request there and paste the answer back.
-- **Folder icons like a hand of cards.** Apps sit in a pile, each with its own tilt and the one you used last in front. Point at the pile and it spreads out so you can see what’s inside.
+- **Folder icons like a hand of cards.** Apps sit in a pile, each with its own tilt and the one you used last in front. Point at the pile and it spreads out so you can see what’s inside. With two to four apps, click the one you want to open it.
 - **Drag to arrange.** Drag icons to reorder them, or in and out of folders. Drag an icon off the Dock to remove it.
-- **Notification badges.** Each app shows its badge, and a folder shows the total for the apps inside.
+- **Notification badges.** Each app shows its badge, and a folder shows the total for the apps inside. Point at the folder to see which apps they’re from.
 - **Clear out unused apps.** Apps that have been open for days without being used show a small moon. Quit them one by one, or several at once from a folder. Nothing quits on its own.
 - **Finder folders.** Keep Downloads and other folders in the Dock, and open them as a fan, grid or list, like in the system Dock. Drag files out of them or onto them.
 - **A Trash that fills up.** The system Trash is either empty or full. This one piles up bit by bit, so a glance tells you when it’s time to empty it. Point at it to see how many items are inside.
@@ -38,7 +38,7 @@ MiniDock works without any special permissions. A few optional features ask for 
 
 <p align="center"><img src="docs/trash.png" width="800" alt="The Trash icon with 0, 3, 12, 35, 75 and 300 items, from empty to overflowing"></p>
 
-<p align="center"><img src="docs/en-hover.png" width="800" alt="A folder icon spreading out under the pointer to show the apps inside"></p>
+<p align="center"><img src="docs/en-hover.png" width="800" alt="A folder icon spread out under the pointer, showing each app inside with its own badge"></p>
 
 ## Install
 
@@ -66,6 +66,7 @@ The first time it runs, MiniDock starts with the apps and folders you had in the
 | Sort apps into folders | Right-click a folder and choose **Organize Apps…**, or use the button in Settings |
 | Ask an AI how to sort apps | In **Organize Apps…**, choose **AI**, then click **Ask Claude Code**, or use **Copy for AI** and **Paste Answer** |
 | Hide the divider | In Settings, turn off **Show a divider before folders** |
+| See a small folder as a list | Right-click it and choose **Open Folder** |
 | Move an app | Drag it, or right-click it and choose **Move to Folder** |
 | Quit an app | Right-click it and choose **Quit** |
 | Add a Finder folder | Right-click a folder or an empty part of the Dock and choose **Add a Finder Folder…**, or use **Add to Dock** in Finder |
