@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.3 — 2027-01-01
+
 - Folder icons have a new look: apps are tilted like a hand of cards, with the one you used last in front. With five or more, they pile up.
 - A folder with one app running now shows that app’s icon, and a click opens the app.
 - You can hide the divider before folders in Settings.
