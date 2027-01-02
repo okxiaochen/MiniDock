@@ -125,7 +125,7 @@ final class Store: ObservableObject {
         return L("not used for \(days) \(days == 1 ? "day" : "days")", "\(days) 天没用")
     }
 
-    func used(_ id: String) { usage.touch(id) }
+    func used(_ id: String) { usage.touch(id); onChange?() }
     func saveUsage() { usage.save(to: defaults, force: true) }
 
     private func updateIdle() {
@@ -220,10 +220,9 @@ final class Store: ObservableObject {
 
     func badge(_ folder: Folder) -> String? { Badges.total(contents(folder).compactMap { badges[$0] }) }
 
-    /// 折叠区缩略图里显示的四个 App：有通知的排前面，数量多的更靠前，其余保持原来的顺序
+    /// 折叠区缩略图里显示的四个 App
     func thumbnail(_ folder: Folder) -> [(id: String, badged: Bool)] {
-        let ranked = contents(folder).enumerated().map { (i, id) in (i: i, id: id, count: badges[id].map(Badges.count) ?? -1) }
-        return ranked.sorted { $0.count != $1.count ? $0.count > $1.count : $0.i < $1.i }.prefix(4).map { ($0.id, $0.count >= 0) }
+        Array(usage.ranked(contents(folder)) { badges[$0].map(Badges.count) }.prefix(4))
     }
 
     func info(_ id: String) -> AppInfo? {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A folder’s icon now shows the apps you used most recently, after any with notifications.
+
+中文：
+
+- 折叠区图标会显示最近用过的 App，有通知的仍然排在最前面。
+
 ## 0.5.1 — 2027-01-01
 
 - The Trash and other icons now update when your Mac switches between light and dark.
