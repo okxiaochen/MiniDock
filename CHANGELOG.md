@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.4 — 2027-01-01
+
 - MiniDock can now show badges for Messages and other apps that only report them to the system Dock. To turn this on, go to Settings and allow the Accessibility permission.
 
 中文：
