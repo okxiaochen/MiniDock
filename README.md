@@ -16,6 +16,7 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 - **Finder folders.** Keep Downloads and other folders in the Dock, and open them as a fan, grid or list, like in the system Dock. Drag files out of them or onto them.
 - **A Trash that fills up.** The system Trash is either empty or full. This one piles up bit by bit, so a glance tells you when it’s time to empty it. Point at it to see how many items are inside.
 - **Feels like the Dock.** It hides at the edge of the screen, icons grow under the pointer, and it uses Liquid Glass on macOS 26.
+- **Light and dark.** Like the system Dock, it follows your Mac’s appearance: the glass, the text, and even the Trash and its crumpled paper.
 - **Hides the system Dock.** Your original Dock settings come back when you quit MiniDock.
 - **Updates itself.** When a new version is out, an update icon appears in the Dock. Click it to install.
 - **English and Chinese.** MiniDock follows your system language, and uses English if that is neither.
