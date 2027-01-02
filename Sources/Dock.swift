@@ -171,7 +171,7 @@ final class Dock: NSObject {
         wake()
     }
 
-    func appearanceChanged() { folderImages.removeAll(); wake() }
+    func appearanceChanged() { folderImages.removeAll(); store.clearIcons(); wake() }
 
     func wake() {
         guard let link, link.isPaused || lastTick == 0 else { return }
@@ -399,7 +399,7 @@ final class Dock: NSObject {
                 tile.view.badge = store.folder(id).flatMap(store.badge)
                 tile.view.moon = hasIdle(id)
             } else if case .place(let path) = cell { tile.view.image = openFolder == path ? closeStackIcon(dark: root.effectiveAppearance.isDark) : image(forPlace: path)
-            } else if cell == .trash { tile.view.image = Trash.image(store.trashCount)
+            } else if cell == .trash { tile.view.image = Trash.image(store.trashCount, root.effectiveAppearance)
             } else if cell == .update { tile.view.image = updateIcon }
 
             let s = size * scales[i] * tile.grow * (1 + 0.16 * tile.highlight)

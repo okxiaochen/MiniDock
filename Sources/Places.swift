@@ -74,6 +74,7 @@ struct FileItem: Equatable {
 final class Thumbnails {
     var onReady: (() -> Void)?
     private var previews: [String: CGImage] = [:], icons: [String: CGImage] = [:], asked: Set<String> = []
+    func clearIcons() { icons = [:] }
     private func key(_ f: FileItem) -> String { f.path + "|\(f.modified.timeIntervalSince1970)" }
 
     func image(_ file: FileItem) -> (image: CGImage?, ready: Bool) {
@@ -143,12 +144,14 @@ enum Trash {
         return a.1 + (b.1 - a.1) * (count - a.0) / (b.0 - a.0)
     }
 
-    private static var images: [Int: CGImage] = [:]
-    static func image(_ count: Int) -> CGImage? {
-        let n = balls(count)
-        if let image = images[n] { return image }
-        let image = draw(n)
-        images[n] = image
+    private static var images: [String: CGImage] = [:]
+    /// 系统的空桶图片有深浅两种，所以分开缓存
+    static func image(_ count: Int, _ appearance: NSAppearance) -> CGImage? {
+        let n = balls(count), key = "\(n)|\(appearance.bestMatch(from: [.aqua, .darkAqua])?.rawValue ?? "")"
+        if let image = images[key] { return image }
+        var image: CGImage?
+        appearance.performAsCurrentDrawingAppearance { image = draw(n) }
+        images[key] = image
         return image
     }
 

@@ -236,6 +236,9 @@ final class Store: ObservableObject {
         return app
     }
 
+    /// 切换深浅色后，App 和文件夹的图标可能也变了，重新读取
+    func clearIcons() { icons = [:]; thumbnails.clearIcons() }
+
     func icon(_ id: String) -> CGImage? {
         if let image = icons[id] { return image }
         guard let app = info(id) else { return nil }

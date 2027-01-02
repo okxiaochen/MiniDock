@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The Trash and other icons now update when your Mac switches between light and dark.
+
+中文：
+
+- 系统切换深浅色时，废纸篓和其他图标会跟着更新。
+
 ## 0.5.0 — 2027-01-01
 
 - Apps you haven’t used for 3 days now show a small moon. Right-click one to quit it, or click Clean Up in a folder to quit several at once. You can change the number of days or turn this off in Settings.
