@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.1 — 2027-01-01
+
 - The Trash and other icons now update when your Mac switches between light and dark.
 
 中文：
