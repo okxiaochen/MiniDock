@@ -22,6 +22,8 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 
 MiniDock works without any special permissions. A few optional features ask for one when you use them: see [Permissions and privacy](#permissions-and-privacy).
 
+<p align="center"><img src="docs/en-downloads.png" width="800" alt="Downloads open as a fan, with a Trash at the end of the Dock"></p>
+
 <p align="center"><img src="docs/en-hover.png" width="800" alt="Icons growing under the pointer"></p>
 
 ## Install

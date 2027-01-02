@@ -22,6 +22,8 @@
 
 MiniDock 不需要特殊权限就能使用，只有几项可选功能会在用到时请求权限，见[权限与隐私](#权限与隐私)。
 
+<p align="center"><img src="docs/zh-downloads.png" width="800" alt="“下载”以扇形展开，Dock 最右边是废纸篓"></p>
+
 <p align="center"><img src="docs/zh-hover.png" width="800" alt="鼠标经过时图标放大"></p>
 
 ## 安装
