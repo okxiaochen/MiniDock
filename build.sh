@@ -30,6 +30,7 @@ cat > "$A/Info.plist" <<P
 <key>NSRemovableVolumesUsageDescription</key><string>MiniDock shows the files in folders you keep in the Dock.</string>
 <key>NSNetworkVolumesUsageDescription</key><string>MiniDock shows the files in folders you keep in the Dock.</string>
 <key>NSAppleEventsUsageDescription</key><string>MiniDock asks Finder to empty the Trash when you choose Empty Trash.</string>
+<key>UTExportedTypeDeclarations</key><array><dict><key>UTTypeIdentifier</key><string>io.github.okxiaochen.minidock.app-id</string><key>UTTypeDescription</key><string>MiniDock App</string><key>UTTypeConformsTo</key><array><string>public.data</string></array></dict></array>
 </dict></plist>
 P
 # 权限提示的中文说明

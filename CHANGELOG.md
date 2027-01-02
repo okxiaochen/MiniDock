@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Folder icons are calmer: with three or more apps they stay piled up, and spread out when you point at them.
+- Organize Apps suggests a folder for each app, and sorts them all in one click after you check the list. You can undo it.
+- You can ask an AI for the suggestions instead, and tell it how you want apps grouped. Use Claude Code if you have it, or copy the request into any AI app and paste the answer back.
+- Turn on Sort new apps automatically, and apps you open for the first time go to a folder that fits.
+- In Settings, drag an app from one folder to another.
+
+中文：
+
+- 折叠区图标更清爽：三个以上的 App 平时摞着，鼠标移上去才散开。
+- 新增“自动整理”：为每个 App 建议一个折叠区，看过没问题就一键归类，也可以撤销。
+- 也可以让 AI 来建议，还能告诉它你想怎么分。装了 Claude Code 可以直接问；没有的话，把内容复制到任何 AI 里，再把回答粘贴回来。
+- 可以打开“新 App 自动归类”，第一次打开的 App 会直接进对应的折叠区。
+- 在设置里，可以把 App 从一个折叠区拖到另一个。
+
 ## 0.5.3 — 2027-01-01
 
 - Folder icons have a new look: apps are tilted like a hand of cards, with the one you used last in front. With five or more, they pile up.

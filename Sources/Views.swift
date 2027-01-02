@@ -273,68 +273,60 @@ final class Bubble: NSView {
 }
 
 /// 折叠区图标：四个 App 的缩略图，有通知的带红点
-func folderImage(icons: [(id: String, image: CGImage, badged: Bool)], dark: Bool) -> CGImage? {
-    let n: CGFloat = 256
+/// 带阴影的单个图标。算阴影很慢，所以先画好，散开动画的每一帧直接用。图标占中间 256，四周各留 32。
+func cardImage(_ icon: CGImage, dark: Bool) -> CGImage? {
+    guard let ctx = CGContext(data: nil, width: 320, height: 320, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    ctx.interpolationQuality = .high
+    let rect = CGRect(x: 32, y: 32, width: 256, height: 256)
+    if dark {           // 黑色图标在深色 Dock 上要有一圈浅边才看得见
+        ctx.setShadow(offset: .zero, blur: 9, color: CGColor(gray: 1, alpha: 0.5))
+        ctx.draw(icon, in: rect)
+    }
+    ctx.setShadow(offset: CGSize(width: 0, height: -5), blur: 16, color: CGColor(gray: 0, alpha: 0.35))
+    ctx.draw(icon, in: rect)
+    return ctx.makeImage()
+}
+
+/// 折叠区图标，用 cardImage 画好的图标拼成。平时摞着，最前面的一张最大；spread 从 0 到 1 时散开，能看清前四个。
+func folderImage(icons: [(id: String, image: CGImage)], spread: CGFloat, dark: Bool) -> CGImage? {
     guard let ctx = CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0,
                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-    let previous = NSGraphicsContext.current
-    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-    defer { NSGraphicsContext.current = previous }
     ctx.interpolationQuality = .high
-    // 每个图标的中心、可见大小和角度，先画后面的。像一手牌：四个以内错开，都看得清；再多就随手摞起来
-    typealias Spot = (x: CGFloat, y: CGFloat, size: CGFloat, angle: CGFloat)
-    var spots: [Spot]
+    typealias Spot = (x: CGFloat, y: CGFloat, size: CGFloat, angle: CGFloat)     // 中心、可见大小、角度
+    var pile: [Spot], open: [Spot]
     switch icons.count {
     case 0, 1:      // 只在往里拖 App 时出现，画个框表示可以放进去
-        let path = NSBezierPath(roundedRect: CGRect(x: 25, y: 25, width: 206, height: 206), xRadius: 47, yRadius: 47)
-        NSColor(white: dark ? 1 : 0, alpha: dark ? 0.16 : 0.07).setFill()
-        path.fill()
-        spots = [(128, 128, 110, 0)]
-    case 2: spots = [(76, 122, 110, 11), (178, 132, 110, -11)]
-    case 3: spots = [(128, 80, 100, 0), (66, 158, 102, 16), (190, 158, 102, -16)]
-    case 4: spots = [(80, 80, 94, 7), (174, 80, 94, -7), (68, 170, 94, 16), (188, 170, 94, -16)]
-    default: spots = [(124, 106, 122, -5), (86, 126, 110, 21), (172, 120, 108, -9), (80, 160, 96, -13), (180, 156, 96, -30)]
+        ctx.addPath(CGPath(roundedRect: CGRect(x: 25, y: 25, width: 206, height: 206), cornerWidth: 47, cornerHeight: 47, transform: nil))
+        ctx.setFillColor(CGColor(gray: dark ? 1 : 0, alpha: dark ? 0.16 : 0.07))
+        ctx.fillPath()
+        pile = [(128, 128, 110, 0)]
+        open = pile
+    case 2:         // 两个并排就看得清，不用摞
+        pile = [(76, 122, 110, 11), (178, 132, 110, -11)]
+        open = pile
+    case 3:
+        pile = [(124, 104, 134, -4), (82, 138, 112, 17), (176, 134, 110, -13)]
+        open = [(128, 80, 100, 0), (66, 158, 102, 10), (190, 158, 102, -10)]
+    default:
+        pile = icons.count == 4 ? [(124, 104, 134, -4), (82, 138, 112, 17), (176, 134, 110, -13), (132, 170, 100, 6)]
+            : [(124, 106, 122, -5), (86, 126, 110, 21), (172, 120, 108, -9), (80, 160, 96, -13), (180, 156, 96, -30)]
+        open = [(80, 80, 94, 4), (176, 80, 94, -4), (72, 172, 94, 10), (184, 172, 94, -10), (128, 128, 80, 0)]
     }
-    // 每个 App 有自己的歪法，看着随意，但同一个 App 不会每次都变
-    if icons.count > 1 {
-        let loose: CGFloat = icons.count > 4 ? 1 : 0.6
-        for (i, icon) in icons.enumerated() where i < spots.count {
-            let hash = icon.id.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
-            func jitter(_ shift: UInt64) -> CGFloat { (CGFloat((hash >> shift) % 201) / 100 - 1) * loose }
-            spots[i].angle += jitter(8) * 13
-            spots[i].x += jitter(24) * 8
-            spots[i].y += jitter(40) * 8
-        }
-    }
-    for (icon, spot) in zip(icons, spots).reversed() {
+    for i in pile.indices.reversed() where i < icons.count {
+        // 每个 App 有自己的歪法，看着随意，但同一个 App 不会每次都变
+        let hash = icons[i].id.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
+        let loose: CGFloat = icons.count == 1 ? 0 : icons.count > 4 ? 1 - 0.6 * spread : 0.6 - 0.2 * spread
+        func jitter(_ shift: UInt64) -> CGFloat { (CGFloat((hash >> shift) % 201) / 100 - 1) * loose }
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * spread }
+        let a = pile[i], b = open[i]
         ctx.saveGState()
-        ctx.translateBy(x: spot.x, y: spot.y)
-        ctx.rotate(by: spot.angle * .pi / 180)
-        let s = spot.size * 256 / 206           // 图标四周自带留白
-        let rect = CGRect(x: -s / 2, y: -s / 2, width: s, height: s)
-        if dark {                               // 黑色图标在深色 Dock 上要有一圈浅边才看得见
-            ctx.setShadow(offset: .zero, blur: 5, color: CGColor(gray: 1, alpha: 0.5))
-            ctx.draw(icon.image, in: rect)
-        }
-        ctx.setShadow(offset: CGSize(width: 0, height: -3), blur: 9, color: CGColor(gray: 0, alpha: 0.35))
-        ctx.draw(icon.image, in: rect)
+        if i == 4 { ctx.setAlpha(1 - spread) }      // 散开后只显示四个，第五个淡出
+        ctx.translateBy(x: mix(a.x, b.x) + jitter(24) * 8, y: mix(a.y, b.y) + jitter(40) * 8)
+        ctx.rotate(by: (mix(a.angle, b.angle) + jitter(8) * 13) * .pi / 180)
+        let s = mix(a.size, b.size) * 320 / 206     // 图标自带留白，外面还有一圈阴影
+        ctx.draw(icons[i].image, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s))
         ctx.restoreGState()
-    }
-    // 红点最后画，免得被别的图标盖住。叠起来时有通知的已经在最前面，不再加
-    if icons.count <= 4 {
-        for (icon, spot) in zip(icons, spots) where icon.badged {
-            ctx.saveGState()
-            ctx.translateBy(x: spot.x, y: spot.y)
-            ctx.rotate(by: spot.angle * .pi / 180)
-            let r = spot.size / 2
-            let dot = CGRect(x: r - 24, y: r - 24, width: 32, height: 32)
-            ctx.setBlendMode(.clear)            // 红点外留一圈空隙，和图标分开
-            ctx.fillEllipse(in: dot.insetBy(dx: -5, dy: -5))
-            ctx.setBlendMode(.normal)
-            ctx.setFillColor(NSColor.systemRed.cgColor)
-            ctx.fillEllipse(in: dot)
-            ctx.restoreGState()
-        }
     }
     return ctx.makeImage()
 }

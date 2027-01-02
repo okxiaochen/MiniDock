@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let updater = Updater()
     var dock: Dock!
     var settings: NSWindow?
+    private var sorter: NSWindow?
     private var observers: [Any] = []
     private var sigterm: DispatchSourceSignal?
 
@@ -183,6 +184,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(MenuItem(L("Open at Login", "登录时启动"), on: LoginItem.enabled) { [self] in setLogin(!LoginItem.enabled) })
         menu.addItem(.separator())
         menu.addItem(MenuItem(L("New Folder…", "新建折叠区…")) { [self] in promptNewFolder() })
+        menu.addItem(MenuItem(L("Organize Apps…", "自动整理…")) { [self] in showSorter() })
+        if store.lastSort != nil { menu.addItem(MenuItem(L("Undo Organize", "撤销整理")) { [self] in store.undoSort() }) }
         menu.addItem(MenuItem(L("Add a Finder Folder…", "添加访达文件夹…")) { [self] in addPlaces() })
         menu.addItem(MenuItem(L("Settings…", "设置…")) { [self] in showSettings() })
         menu.addItem(.separator())
@@ -395,6 +398,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
         settings?.makeFirstResponder(nil)      // 不要一打开就选中输入框
+    }
+
+    /// 每次打开都重新生成建议
+    func showSorter() {
+        sorter?.close()
+        let w = NSWindow(contentViewController: NSHostingController(rootView: SortView(store: store) { [weak self] in self?.sorter?.close() }))
+        w.title = L("Organize Apps", "自动整理")
+        w.styleMask = [.titled, .closable]
+        w.isReleasedWhenClosed = false
+        w.delegate = self
+        w.layoutIfNeeded()
+        if let content = w.contentView { w.setContentSize(content.fittingSize) }
+        w.center()
+        sorter = w
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
     }
 
     // 只在设置窗口处于最前时保持显示，方便预览；切到别的 App 就恢复自动隐藏

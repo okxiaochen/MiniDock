@@ -10,7 +10,9 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 ## Features
 
 - **Folders that remember.** Put an app in a folder once, and it appears there each time it opens. A folder with one app running looks and works like that app, and it hides when there are none. Apps you haven’t sorted go to More, or straight to the Dock if you prefer.
-- **Folder icons like a hand of cards.** Each app has its own tilt, with the one you used last in front. Up to four, you can make out every app. Beyond that, they pile up.
+- **Sorts apps for you.** Organize Apps suggests a folder for each app, such as Communication or Utilities. Check the list, sort them in one click, and undo it if you change your mind. New apps can be sorted as you open them. This happens on your Mac, unless you choose to ask an AI.
+- **Or ask your own AI.** Say how you want apps grouped, such as “split work and personal”. MiniDock can ask Claude Code if you have it. With any other AI app, copy the request there and paste the answer back.
+- **Folder icons like a hand of cards.** Apps sit in a pile, each with its own tilt and the one you used last in front. Point at the pile and it spreads out so you can see what’s inside.
 - **Drag to arrange.** Drag icons to reorder them, or in and out of folders. Drag an icon off the Dock to remove it.
 - **Notification badges.** Each app shows its badge, and a folder shows the total for the apps inside.
 - **Clear out unused apps.** Apps that have been open for days without being used show a small moon. Quit them one by one, or several at once from a folder. Nothing quits on its own.
@@ -30,11 +32,13 @@ MiniDock works without any special permissions. A few optional features ask for 
 
 <p align="center"><img src="docs/en-downloads.png" width="800" alt="Downloads open as a fan, with a Trash at the end of the Dock"></p>
 
+<p align="center"><img src="docs/en-organize.png" width="460" alt="The Organize Apps window, suggesting a folder for each app"></p>
+
 <p align="center"><img src="docs/en-cleanup.png" width="800" alt="A window listing apps you haven’t used for days, above a Dock with moons on those apps"></p>
 
 <p align="center"><img src="docs/trash.png" width="800" alt="The Trash icon with 0, 3, 12, 35, 75 and 300 items, from empty to overflowing"></p>
 
-<p align="center"><img src="docs/en-hover.png" width="800" alt="Icons growing under the pointer"></p>
+<p align="center"><img src="docs/en-hover.png" width="800" alt="A folder icon spreading out under the pointer to show the apps inside"></p>
 
 ## Install
 
@@ -59,6 +63,8 @@ The first time it runs, MiniDock starts with the apps and folders you had in the
 | Show the Dock | Move the pointer to the bottom edge of the screen |
 | Open settings | Right-click anything in the Dock, then choose **Settings…** or **MiniDock Settings…** |
 | Make a folder | Right-click a folder or an empty part of the Dock, then choose **New Folder…** |
+| Sort apps into folders | Right-click a folder and choose **Organize Apps…**, or use the button in Settings |
+| Ask an AI how to sort apps | In **Organize Apps…**, choose **AI**, then click **Ask Claude Code**, or use **Copy for AI** and **Paste Answer** |
 | Hide the divider | In Settings, turn off **Show a divider before folders** |
 | Move an app | Drag it, or right-click it and choose **Move to Folder** |
 | Quit an app | Right-click it and choose **Quit** |
@@ -72,6 +78,8 @@ The first time it runs, MiniDock starts with the apps and folders you had in the
 <p align="center"><img src="docs/en-settings.png" width="460" alt="MiniDock settings"></p>
 
 ## Permissions and privacy
+
+**AI suggestions (optional).** Nothing is sent unless you ask. The request holds the names and IDs of the apps in your Dock, your folder names and what you typed. **Ask Claude Code** sends it through your own Claude Code account, and Claude Code can’t read files or run commands while answering. To find your sign-in, MiniDock starts Claude Code with the environment variables from your shell. It doesn’t save them. **Copy for AI** only puts it on the clipboard, so you decide where it goes. MiniDock shows the answer as suggestions, and moves nothing until you confirm.
 
 **Accessibility (optional).** Messages and a few other apps report their unread count only to the system Dock. To show those badges, MiniDock has to read them from there, and macOS requires the Accessibility permission for that.
 

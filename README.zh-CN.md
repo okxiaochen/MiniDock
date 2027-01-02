@@ -10,7 +10,9 @@
 ## 功能
 
 - **会记忆的折叠区**：App 放进折叠区一次，以后每次打开都会出现在那里。里面只有一个 App 在运行时，直接显示成那个 App；一个都没有时，折叠区会隐藏。没归类的 App 收进“更多”，也可以设置成直接显示在 Dock 上。
-- **像一手牌的折叠区图标**：每个 App 都有自己的歪法，最近用的在最前面。四个以内都看得清，再多就随手摞成一堆。
+- **自动整理**：为每个 App 建议一个折叠区，比如“沟通”“工具”。看过没问题就一键归类，不满意可以撤销。以后新打开的 App 也能自动归类。除非你选择问 AI，否则全部在本机完成。
+- **也可以问你自己的 AI**：告诉它想怎么分，比如“按工作和个人分”。装了 Claude Code 可以直接问；用其他 AI 的话，把内容复制过去，再把回答粘贴回来。
+- **像一手牌的折叠区图标**：App 随手摞成一堆，各有各的歪法，最近用的在最前面。鼠标移上去就会散开，看清里面有什么。
 - **拖动整理**：拖动图标换位置，或拖进、拖出折叠区。把图标拖离 Dock 就是移除。
 - **通知角标**：每个 App 显示自己的角标，折叠区显示里面所有 App 的总数。
 - **清理很久没用的 App**：开着几天没用的 App，图标右下角会出现小月亮。可以单独退出，也可以在折叠区里一次退出几个。不会自动退出任何 App。
@@ -30,11 +32,13 @@ MiniDock 不需要特殊权限就能使用，只有几项可选功能会在用�
 
 <p align="center"><img src="docs/zh-downloads.png" width="800" alt="“下载”以扇形展开，Dock 最右边是废纸篓"></p>
 
+<p align="center"><img src="docs/zh-organize.png" width="460" alt="“自动整理”窗口，为每个 App 建议一个折叠区"></p>
+
 <p align="center"><img src="docs/zh-cleanup.png" width="800" alt="列出很久没用的 App 的窗口，Dock 上对应的图标带着月亮"></p>
 
 <p align="center"><img src="docs/trash.png" width="800" alt="废纸篓里有 0、3、12、35、75、300 项时的图标，从空到满出桶口"></p>
 
-<p align="center"><img src="docs/zh-hover.png" width="800" alt="鼠标经过时图标放大"></p>
+<p align="center"><img src="docs/zh-hover.png" width="800" alt="鼠标移到折叠区上，图标放大并散开，露出里面的 App"></p>
 
 ## 安装
 
@@ -59,6 +63,8 @@ xattr -dr com.apple.quarantine /Applications/MiniDock.app
 | 显示 Dock | 把鼠标移到屏幕底边 |
 | 打开设置 | 右键 Dock 上的任何图标，选 **设置…** 或 **MiniDock 设置…** |
 | 新建折叠区 | 右键折叠区或 Dock 的空白处，选 **新建折叠区…** |
+| 把 App 归类 | 右键折叠区，选 **自动整理…**，或在设置里点同名按钮 |
+| 让 AI 建议怎么归类 | 在 **自动整理…** 里选 **AI 推荐**，再点 **问 Claude Code**，或用 **复制给 AI** 和 **粘贴 AI 的回答** |
 | 去掉分界线 | 在设置里关掉 **在折叠区前显示分界线** |
 | 移动 App | 直接拖动，或右键图标选 **移到折叠区** |
 | 退出 App | 右键图标，选 **退出** |
@@ -72,6 +78,8 @@ xattr -dr com.apple.quarantine /Applications/MiniDock.app
 <p align="center"><img src="docs/zh-settings.png" width="460" alt="MiniDock 设置"></p>
 
 ## 权限与隐私
+
+**AI 建议（可选）**：你不点，就什么都不会发送。发送的内容包括 Dock 里 App 的名称和标识、折叠区名称，以及你写的要求。**问 Claude Code** 会通过你自己的 Claude Code 账号发送，回答时它不能读取文件或运行命令。为了用上你的登录状态，MiniDock 会带着你终端里的环境变量启动它，不会保存这些内容。**复制给 AI** 只是放进剪贴板，发给谁由你决定。回答只会显示成建议，你确认后才会移动 App。
 
 **辅助功能（可选）**：“信息”等少数 App 只把未读数交给系统 Dock。要显示这些角标，MiniDock 得从系统 Dock 上读取，macOS 要求这样做必须有“辅助功能”权限。
 

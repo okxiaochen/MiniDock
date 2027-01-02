@@ -9,6 +9,7 @@ final class Tile {
     var dx: CGFloat = 0         // 换位动画的剩余位移
     var grow: CGFloat = 0       // 出现动画
     var highlight: CGFloat = 0
+    var spread: CGFloat = 0     // 折叠区图标散开的程度
     var bounceStart: CFTimeInterval?
     init(_ label: String) { view = IconView(label: label) }
 }
@@ -106,6 +107,8 @@ final class Dock: NSObject {
     private var popupTiles: [(id: String, view: IconView, label: NSView)] = []
     private var popupAlpha: CGFloat = 0
     private var folderImages: [String: (key: String, image: CGImage?)] = [:]
+    private var cards: [String: CGImage] = [:]           // 带阴影的 App 图标，拼折叠区图标用
+    private var folderFrames: [String: (key: String, frames: [Int: CGImage])] = [:]     // 散开动画的每一步，用到时才画
 
     init(store: Store) {
         self.store = store
@@ -171,7 +174,7 @@ final class Dock: NSObject {
         wake()
     }
 
-    func appearanceChanged() { folderImages.removeAll(); store.clearIcons(); wake() }
+    func appearanceChanged() { folderImages.removeAll(); folderFrames.removeAll(); cards.removeAll(); store.clearIcons(); wake() }
 
     func wake() {
         guard let link, link.isPaused || lastTick == 0 else { return }
@@ -270,7 +273,9 @@ final class Dock: NSObject {
         busy = approach(&amp, magnifying ? 1 : 0, dt, rate: 16) || busy
 
         updateDrag(p)
-        busy = layoutBar(dt, now) || busy
+        // 鼠标停在折叠区上时图标散开；关掉放大也一样
+        let hoverX = inside && drag == nil && !fileDragging && !menuOpen && openFolder == nil ? p.x : nil
+        busy = layoutBar(dt, now, hoverX: hoverX) || busy
         busy = layoutPopup(dt) || busy
         busy = layoutHint(dt, now) || busy
         layoutBubble(p, inside: inside)
@@ -309,7 +314,7 @@ final class Dock: NSObject {
         return apps + (folders.isEmpty ? [] : [.separator]) + folders
     }
 
-    private func layoutBar(_ dt: CGFloat, _ now: CFTimeInterval) -> Bool {
+    private func layoutBar(_ dt: CGFloat, _ now: CFTimeInterval, hoverX: CGFloat?) -> Bool {
         let list = currentCells()
         let changed = list != cells
         let first = cells.isEmpty
@@ -397,7 +402,8 @@ final class Dock: NSObject {
             } else if case .folder(let id) = cell {
                 let sole = soleApp(id)
                 isRunning = sole != nil
-                tile.view.image = sole.flatMap(store.icon) ?? image(forFolder: id)
+                busy = approach(&tile.spread, hoverX.map { abs($0 - center) <= widths[i] / 2 } ?? false ? 1 : 0, dt, rate: 14, eps: 0.02) || busy
+                tile.view.image = sole.flatMap(store.icon) ?? image(forFolder: id, spread: tile.spread)
                 tile.view.badge = store.folder(id).flatMap(store.badge)
                 tile.view.moon = hasIdle(id)
             } else if case .place(let path) = cell { tile.view.image = openFolder == path ? closeStackIcon(dark: root.effectiveAppearance.isDark) : image(forPlace: path)
@@ -466,14 +472,22 @@ final class Dock: NSObject {
         return tile
     }
 
-    private func image(forFolder id: String) -> CGImage? {
+    private func image(forFolder id: String, spread: CGFloat = 0) -> CGImage? {
         guard let folder = store.folder(id) else { return nil }
-        let apps = store.thumbnail(folder).compactMap { app in store.icon(app.id).map { (id: app.id, icon: $0, badged: app.badged) } }
-        let key = apps.map { $0.id + ($0.badged ? "*" : "") }.joined(separator: ",")
-        if let cached = folderImages[id], cached.key == key { return cached.image }
-        let dark = root.effectiveAppearance.isDark
-        let image = folderImage(icons: apps.map { ($0.id, $0.icon, $0.badged) }, dark: dark)
-        folderImages[id] = (key, image)
+        let apps = store.thumbnail(folder).filter { store.icon($0.id) != nil }
+        let key = apps.map(\.id).joined(separator: ","), steps: CGFloat = 20
+        let step = apps.count < 3 ? 0 : Int((spread * steps).rounded())
+        if folderFrames[id]?.key != key { folderFrames[id] = (key, [:]) }
+        if let ready = folderFrames[id]?.frames[step] { return ready }
+        let image = folderImage(icons: apps.compactMap { app in card(app.id).map { (id: app.id, image: $0) } }, spread: CGFloat(step) / steps, dark: root.effectiveAppearance.isDark)
+        folderFrames[id]?.frames[step] = image
+        return image
+    }
+
+    private func card(_ id: String) -> CGImage? {
+        if let ready = cards[id] { return ready }
+        let image = store.icon(id).flatMap { cardImage($0, dark: root.effectiveAppearance.isDark) }
+        cards[id] = image
         return image
     }
 

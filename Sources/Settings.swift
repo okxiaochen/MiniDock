@@ -43,7 +43,15 @@ struct SettingsView: View {
                     Text("Dock").tag(true)
                 }
                 ForEach($store.config.folders) { $folder in FolderRow(store: store, folder: $folder) }
-                Button(L("New Folder…", "新建折叠区…")) { actions.promptNewFolder() }
+                HStack {
+                    Button(L("New Folder…", "新建折叠区…")) { actions.promptNewFolder() }
+                    Button(L("Organize Apps…", "自动整理…")) { actions.showSorter() }
+                    if store.lastSort != nil { Button(L("Undo Organize", "撤销整理")) { store.undoSort() } }
+                }
+                Toggle(isOn: Binding(get: { store.config.autoSort }, set: { store.setAutoSort($0) })) {
+                    Text(L("Sort new apps automatically", "新 App 自动归类"))
+                    Text(L("Apps you open for the first time go to a folder that fits. Apps you’ve placed yourself stay put.", "第一次打开的 App 直接进对应的折叠区。你自己放好的不会动。"))
+                }
             } header: {
                 Text(L("Folders", "折叠区"))
             } footer: {
@@ -135,9 +143,13 @@ struct SettingsView: View {
     }
 }
 
+/// 在设置里拖动 App 时用的类型。不用文本，免得拖进名称输入框或别的 App 里变成一串字
+extension UTType { static let dockApp = UTType(exportedAs: "io.github.okxiaochen.minidock.app-id") }
+
 struct FolderRow: View {
     @ObservedObject var store: Store
     @Binding var folder: Folder
+    @State private var targeted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -171,8 +183,29 @@ struct FolderRow: View {
                         Spacer()
                         Button { store.unassign(id) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help(L("Remove from folder", "移出折叠区"))
                     }
+                    .contentShape(Rectangle())
+                    .help(L("Drag to another folder", "拖到别的折叠区"))
+                    .onDrag {
+                        let item = NSItemProvider()
+                        item.registerDataRepresentation(forTypeIdentifier: UTType.dockApp.identifier, visibility: .ownProcess) { $0(Data(id.utf8), nil); return nil }
+                        return item
+                    }
                 }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(targeted ? 0.18 : 0)).padding(-6))
+        .onDrop(of: [.dockApp], isTargeted: $targeted) { items in
+            for item in items {
+                _ = item.loadDataRepresentation(forTypeIdentifier: UTType.dockApp.identifier) { data, _ in
+                    guard let id = data.map({ String(decoding: $0, as: UTF8.self) }) else { return }
+                    DispatchQueue.main.async {
+                        if !folder.apps.contains(id) { store.assign(id, to: folder.id) }
+                    }
+                }
+            }
+            return true
         }
     }
 

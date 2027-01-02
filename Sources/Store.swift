@@ -26,6 +26,8 @@ struct Config: Codable, Equatable {
     var showDivider = true      // App 和折叠区之间的分界线
     var idleDays = 3            // 几天没用的 App 标上月亮，0 表示不标
     var idleIgnored: [String] = []      // 不再建议退出的 App
+    var autoSort = false        // 第一次打开的 App 自动放进对应的折叠区
+    var keepUnsorted: [String] = []     // 不自动归类的 App：开启前就在的，或自己移出来的
 }
 
 extension Config {
@@ -51,6 +53,8 @@ extension Config {
         showTrash = try c.decodeIfPresent(Bool.self, forKey: .showTrash) ?? true
         idleDays = try c.decodeIfPresent(Int.self, forKey: .idleDays) ?? 3
         idleIgnored = try c.decodeIfPresent([String].self, forKey: .idleIgnored) ?? []
+        autoSort = try c.decodeIfPresent(Bool.self, forKey: .autoSort) ?? false
+        keepUnsorted = try c.decodeIfPresent([String].self, forKey: .keepUnsorted) ?? []
         // 早期版本把默认名称直接存成了“更多”
         for i in folders.indices where folders[i].isDefault && folders[i].name == "更多" { folders[i].name = "" }
     }
@@ -83,6 +87,11 @@ final class Store: ObservableObject {
     private(set) lazy var usage = Usage(from: defaults)
     var onChange: (() -> Void)?
     private var installed: [String: AppInfo] = [:]
+    private var categories: [String: Category?] = [:]
+    /// 上一次自动整理，可以撤销
+    private(set) lazy var lastSort: SortRecord? = defaults.data(forKey: "lastSort").flatMap { try? JSONDecoder().decode(SortRecord.self, from: $0) } {
+        didSet { defaults.set(lastSort.flatMap { try? JSONEncoder().encode($0) }, forKey: "lastSort") }
+    }
     private var icons: [String: CGImage] = [:]
     private(set) var files: [String: [FileItem]] = [:]      // 各个文件夹里的内容，已排好序
     private(set) var trashCount = 0
@@ -113,6 +122,7 @@ final class Store: ObservableObject {
         let before = idle
         let changed = now != running
         if changed { running = now }
+        sortNewApps()
         usage.update(launched: now.mapValues(\.launched), front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         usage.save(to: defaults)
         updateIdle()
@@ -277,8 +287,7 @@ final class Store: ObservableObject {
 
     private func detached(_ id: String) -> Config {
         var c = config
-        c.apps.removeAll { $0 == id }
-        for i in c.folders.indices { c.folders[i].apps.removeAll { $0 == id } }
+        c.detach(id)
         return c
     }
 
@@ -296,7 +305,11 @@ final class Store: ObservableObject {
         config = c
     }
 
-    func unassign(_ id: String) { config = detached(id) }
+    func unassign(_ id: String) {
+        var c = detached(id)
+        if !c.keepUnsorted.contains(id) { c.keepUnsorted.append(id) }       // 自己移出来的，不要又自动放回去
+        config = c
+    }
 
     @discardableResult
     func addFolder(_ name: String) -> String {
@@ -306,7 +319,13 @@ final class Store: ObservableObject {
         return id
     }
 
-    func deleteFolder(_ id: String) { config.folders.removeAll { $0.id == id && !$0.isDefault } }
+    func deleteFolder(_ id: String) {
+        guard let folder = folder(id), !folder.isDefault else { return }
+        var c = config
+        c.folders.removeAll { $0.id == id }
+        c.keepUnsorted += folder.apps.filter { !c.keepUnsorted.contains($0) }
+        config = c
+    }
 
     func moveFolder(_ id: String, before next: String?) {
         var folders = config.folders
@@ -314,6 +333,115 @@ final class Store: ObservableObject {
         let item = folders.remove(at: from)
         folders.insert(item, at: next.flatMap { n in folders.firstIndex { $0.id == n } } ?? folders.count)
         config.folders = folders
+    }
+
+    // MARK: 自动整理
+
+    private func category(_ id: String) -> Category? {
+        if let found = categories[id] { return found }
+        let found = Category.of(id, url: info(id)?.url)
+        categories[id] = .some(found)
+        return found
+    }
+
+    private func target(_ id: String) -> SortTarget? {
+        category(id).map { c in config.folder(for: c, categoryOf: category).map { .folder($0) } ?? .new(c) }
+    }
+
+    /// 还没有对应折叠区的类别
+    var newCategories: [Category] { Category.allCases.filter { config.folder(for: $0, categoryOf: category) == nil } }
+
+    /// 整理建议：没归类的默认勾选；固定的也列出来，但要自己勾，因为进了折叠区就只在运行时显示
+    func sortSuggestions() -> [SortRow] {
+        func rows(_ ids: [String], _ place: SortRow.Place) -> [SortRow] {
+            let found = ids.filter { $0 != Self.finder && info($0) != nil }.map { id -> SortRow in
+                let t = target(id)
+                return SortRow(id: id, place: place, target: t, on: place == .loose && t != nil)
+            }
+            return found.filter { $0.target != nil } + found.filter { $0.target == nil }      // 判断不了的放最后
+        }
+        let more = folder(Folder.defaultID)?.apps ?? []
+        return rows(more + unassigned, .loose) + rows(config.apps, .pinned)
+    }
+
+    private func sortPlace(_ id: String) -> SortRow.Place {
+        if config.apps.contains(id) { return .pinned }
+        return config.folders.contains { !$0.isDefault && $0.apps.contains(id) } ? .foldered : .loose
+    }
+
+    /// 问 AI 时列出的 App：没归类的、固定的，以及已经在折叠区里的
+    func appsForAI() -> [AISort.App] {
+        let ids = config.folders.flatMap(\.apps) + unassigned + config.apps
+        return ids.filter { $0 != Self.finder }.compactMap { id in
+            info(id).map { AISort.App(id: id, name: $0.name, folder: config.folders.first { !$0.isDefault && $0.apps.contains(id) }?.title) }
+        }
+    }
+
+    /// 把 AI 的回答变成建议。AI 没提到的 App 不给建议，免得和内置规则的分法混在一起。
+    /// asked：用户写了要求，这时才默认勾选已经在别的折叠区里的 App。
+    func sortRows(answer text: String, asked: Bool) -> (rows: [SortRow], count: Int)? {
+        let apps = appsForAI()
+        guard let answer = AISort.parse(text, apps: apps) else { return nil }
+        var targets: [String: SortTarget] = [:]
+        for (id, name) in answer.places {
+            if let existing = config.folders.first(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
+                if !existing.isDefault { targets[id] = .folder(existing.id) }
+            } else if let category = newCategories.first(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) {
+                targets[id] = .new(category)
+            } else {
+                // 只有大小写不同的名字算同一个
+                let same = targets.values.compactMap { t -> String? in if case .named(let n) = t, n.caseInsensitiveCompare(name) == .orderedSame { return n } else { return nil } }.first
+                targets[id] = .named(same ?? name)
+            }
+        }
+        let rows = apps.compactMap { app -> SortRow? in
+            let place = sortPlace(app.id)
+            let target = targets[app.id]
+            if place == .foldered {     // 已经在折叠区里的，只列出要换地方的
+                guard let target else { return nil }
+                if case .folder(let f) = target, folder(f)?.apps.contains(app.id) == true { return nil }
+            }
+            let on = target != nil && (place == .loose || (place == .foldered && asked))
+            return SortRow(id: app.id, place: place, target: target, on: on)
+        }
+        let known = rows.filter { $0.target != nil }, unknown = rows.filter { $0.target == nil }
+        return (known + unknown, answer.places.count)
+    }
+
+    func sort(_ moves: [(id: String, target: SortTarget)], declined: [String]) {
+        var c = config
+        let record = c.sort(moves)
+        let placed = Set(c.apps + c.folders.flatMap(\.apps))
+        c.keepUnsorted += declined.filter { !placed.contains($0) && !c.keepUnsorted.contains($0) }
+        if !record.moved.isEmpty { lastSort = record }
+        config = c
+    }
+
+    func undoSort() {
+        guard let record = lastSort else { return }
+        lastSort = nil
+        var c = config
+        c.undo(record)
+        config = c
+    }
+
+    /// 已经开着的 App 不动，只管以后新打开的
+    func setAutoSort(_ on: Bool) {
+        var c = config
+        c.autoSort = on
+        if on { c.keepUnsorted += unassigned.filter { !c.keepUnsorted.contains($0) } }
+        config = c
+    }
+
+    private func sortNewApps() {
+        guard config.autoSort else { return }
+        let skip = Set(config.keepUnsorted)
+        for id in unassigned where !skip.contains(id) {
+            guard let target = target(id) else { continue }
+            var c = config
+            _ = c.sort([(id, target)])
+            config = c
+        }
     }
 
     // MARK: 操作 App
