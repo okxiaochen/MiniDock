@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.1 — 2027-01-01
+
 - Point at a folder to see which apps have notifications: each app shows its own badge as the icon spreads out.
 - In a folder with two to four apps, click an app right on the spread-out icon to open it. To see the folder as a list, right-click it and choose Open Folder.
 
