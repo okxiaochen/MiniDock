@@ -17,7 +17,7 @@
 - **自动更新**：有新版本时，Dock 上会出现更新图标，点一下就能安装。
 - **中文和英文界面**：跟随系统语言，其他语言的系统显示英文。
 
-MiniDock 不需要辅助功能或屏幕录制权限。它只在向 GitHub 检查更新时联网，可以在设置里关掉。
+MiniDock 不需要特殊权限就能使用，只有一项可选功能会用到“辅助功能”权限，见[权限与隐私](#权限与隐私)。
 
 <p align="center"><img src="docs/zh-hover.png" width="800" alt="鼠标经过时图标放大"></p>
 
@@ -49,6 +49,20 @@ xattr -dr com.apple.quarantine /Applications/MiniDock.app
 | 看不到 Dock 时打开设置 | 再打开一次 MiniDock |
 
 <p align="center"><img src="docs/zh-settings.png" width="460" alt="MiniDock 设置"></p>
+
+## 权限与隐私
+
+**辅助功能（可选）**：“信息”等少数 App 只把未读数交给系统 Dock。要显示这些角标，MiniDock 得从系统 Dock 上读取，macOS 要求这样做必须有“辅助功能”权限。
+
+- **用来做什么**：读取系统 Dock 上每个 App 的角标，仅此而已。代码在 [`Sources/Badges.swift`](Sources/Badges.swift)。
+- **不会做什么**：不会用它读取你的信息或窗口内容、记录键盘输入，或操作其他 App。macOS 提示它能控制你的电脑，是因为这个权限确实有这个能力。
+- **不允许会怎样**：其他功能都照常，只是少了这些角标。
+- **怎么开启**：打开 MiniDock 的设置，在 **显示“信息”等 App 的角标** 旁边点 **允许…**。
+- **怎么关闭**：到 **系统设置 → 隐私与安全性 → 辅助功能**，关掉 MiniDock。
+
+**鼠标**：MiniDock 会跟踪鼠标的位置和点击，用来判断什么时候弹出和收起。这不需要权限，也不会记录。
+
+**联网**：MiniDock 只在向 GitHub 检查和下载更新时联网，可以在设置里关掉自动检查。没有任何统计，你的 App、角标和设置都只留在这台 Mac 上。
 
 ## 目前的限制
 

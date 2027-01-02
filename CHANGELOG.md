@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- MiniDock can now show badges for Messages and other apps that only report them to the system Dock. To turn this on, go to Settings and allow the Accessibility permission.
+
+中文：
+
+- 现在可以显示“信息”等 App 的角标，这些 App 只把未读数交给系统 Dock。在设置里允许辅助功能权限即可开启。
+
 ## 0.4.3 — 2026-12-31
 
 - The Dock now appears when the pointer touches the middle half of the bottom edge of the screen, so a short Dock is easier to reach. You can change the width in Settings, and the area lights up as you adjust it.

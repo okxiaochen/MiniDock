@@ -1,7 +1,7 @@
 import AppKit
 
 /// 读取各个 App 在 Dock 图标上的角标（未读数）。
-/// 用的是 LaunchServices 未公开的接口，不需要额外权限；接口不存在时就没有角标。
+/// 用的是 LaunchServices 未公开的接口，不需要额外权限；接口不存在时就读不到。
 enum Badges {
     private typealias CopyApps = @convention(c) (Int32) -> Unmanaged<CFArray>?
     private typealias CopyItem = @convention(c) (Int32, CFTypeRef, CFString) -> Unmanaged<CFTypeRef>?
@@ -13,7 +13,39 @@ enum Badges {
         return (unsafeBitCast(apps, to: CopyApps.self), unsafeBitCast(item, to: CopyItem.self))
     }()
 
+    /// “信息”等 App 的未读数只交给系统 Dock，LaunchServices 里没有，所以再用系统 Dock 上的补齐
     static func read() -> [String: String] {
+        readLaunchServices().merging(readSystemDock()) { _, dock in dock }
+    }
+
+    /// 是否有辅助功能权限。没有也能用，只是少了上面说的那些 App 的角标。
+    static var canReadSystemDock: Bool { AXIsProcessTrusted() }
+    static func requestAccess() {
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    }
+
+    /// 通过辅助功能读取系统 Dock 上每个 App 的角标；系统 Dock 隐藏时也能读到
+    private static func readSystemDock() -> [String: String] {
+        guard canReadSystemDock, let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return [:] }
+        func children(_ e: AXUIElement) -> [AXUIElement] {
+            var value: CFTypeRef?
+            AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &value)
+            return value as? [AXUIElement] ?? []
+        }
+        let app = AXUIElementCreateApplication(dock.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 1)
+        var result: [String: String] = [:]
+        for item in children(app).flatMap(children) {
+            var values: CFArray?
+            AXUIElementCopyMultipleAttributeValues(item, ["AXStatusLabel", kAXURLAttribute] as CFArray, [], &values)
+            guard let pair = values as? [Any], pair.count == 2, let label = pair[0] as? String, !label.isEmpty,
+                  let url = pair[1] as? URL, let id = Bundle(url: url)?.bundleIdentifier else { continue }
+            result[id] = label
+        }
+        return result
+    }
+
+    private static func readLaunchServices() -> [String: String] {
         guard let f = functions, let apps = f.apps(session)?.takeRetainedValue() as [AnyObject]? else { return [:] }
         var result: [String: String] = [:]
         for app in apps {

@@ -6,6 +6,8 @@ struct SettingsView: View {
     @ObservedObject var updater: Updater
     let actions: AppDelegate
     @State private var login = LoginItem.enabled
+    @State private var fullBadges = Badges.canReadSystemDock
+    private let permissionPoll = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Form {
@@ -24,6 +26,15 @@ struct SettingsView: View {
                     Text(L("Your original Dock settings come back when you turn this off or quit MiniDock", "关闭开关或退出 MiniDock 时，会恢复原来的设置"))
                 }
                 Toggle(L("Open at login", "登录时启动"), isOn: Binding(get: { login }, set: { actions.setLogin($0); login = LoginItem.enabled }))
+                LabeledContent {
+                    if fullBadges { Text(L("On", "已开启")) } else { Button(L("Allow…", "允许…")) { actions.explainBadgeAccess() } }
+                } label: {
+                    Text(L("Badges for Messages and similar apps", "显示“信息”等 App 的角标"))
+                    Text(fullBadges
+                        ? L("Uses Accessibility permission only to read badges from the system Dock. To stop, turn MiniDock off in System Settings → Privacy & Security → Accessibility.", "辅助功能权限只用来读取系统 Dock 上的角标。想停用，到“系统设置 → 隐私与安全性 → 辅助功能”里关掉 MiniDock。")
+                        : L("Needs Accessibility permission, used only to read badges from the system Dock", "需要辅助功能权限，只用来读取系统 Dock 上的角标"))
+                }
+                .onReceive(permissionPoll) { _ in fullBadges = Badges.canReadSystemDock }
             }
             Section {
                 Picker(L("New apps appear in", "新打开的 App 出现在"), selection: $store.config.newAppsInDock) {

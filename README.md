@@ -17,7 +17,7 @@ Some apps stay open all day even though you rarely look at them, and each one ta
 - **Updates itself.** When a new version is out, an update icon appears in the Dock. Click it to install.
 - **English and Chinese.** MiniDock follows your system language, and uses English if that is neither.
 
-MiniDock needs no Accessibility or Screen Recording permission. It goes online only to check GitHub for updates, which you can turn off.
+MiniDock works without any special permissions. One optional feature asks for Accessibility: see [Permissions and privacy](#permissions-and-privacy).
 
 <p align="center"><img src="docs/en-hover.png" width="800" alt="Icons growing under the pointer"></p>
 
@@ -49,6 +49,20 @@ The first time it runs, MiniDock starts with the apps you had pinned in the syst
 | Find the settings when you can’t see the Dock | Open MiniDock again |
 
 <p align="center"><img src="docs/en-settings.png" width="460" alt="MiniDock settings"></p>
+
+## Permissions and privacy
+
+**Accessibility (optional).** Messages and a few other apps report their unread count only to the system Dock. To show those badges, MiniDock has to read them from there, and macOS requires the Accessibility permission for that.
+
+- **What it’s used for:** reading the badge on each app in the system Dock, and nothing else. The code is in [`Sources/Badges.swift`](Sources/Badges.swift).
+- **What it isn’t used for:** reading your messages or windows, recording what you type, or controlling other apps. macOS warns that the permission lets an app control your computer because it can be used that way.
+- **If you don’t allow it:** everything else works, and only those badges are missing.
+- **To turn it on:** open MiniDock’s settings and click **Allow…** next to **Badges for Messages and similar apps**.
+- **To turn it off:** go to **System Settings → Privacy & Security → Accessibility** and switch MiniDock off.
+
+**Pointer.** MiniDock follows the pointer’s position and clicks so it knows when to show and hide. This needs no permission, and nothing is recorded.
+
+**Network.** MiniDock goes online only to check GitHub for updates and download them. You can turn automatic checks off in Settings. It has no analytics, and your apps, badges and settings stay on your Mac.
 
 ## Limits
 

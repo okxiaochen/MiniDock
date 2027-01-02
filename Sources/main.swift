@@ -146,6 +146,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    /// 系统的授权提示不会说明用途，所以先讲清楚再请求
+    func explainBadgeAccess() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = L("Show badges for Messages and similar apps?", "显示“信息”等 App 的角标？")
+        alert.informativeText = L("""
+            These apps report their unread count only to the system Dock. To read it from there, MiniDock needs the Accessibility permission.
+
+            macOS describes this permission as letting an app control your computer, because it can be used that way. MiniDock uses it for one thing: reading the badge on each app in the system Dock. It doesn’t use it to read your messages or windows, record what you type, or control other apps, and the badges never leave your Mac.
+
+            This is optional. Without it, everything else works, and only these badges are missing. You can turn it off at any time in System Settings → Privacy & Security → Accessibility.
+            """, """
+            这些 App 只把未读数交给系统 Dock。要从那里读取，MiniDock 需要“辅助功能”权限。
+
+            macOS 会提示这个权限能控制你的电脑，因为它确实有这个能力。MiniDock 只用它做一件事：读取系统 Dock 上每个 App 的角标。不会用它读取你的信息或窗口内容、记录键盘输入，或操作其他 App，角标也不会传出这台 Mac。
+
+            这是可选的。不允许的话，其他功能都照常，只是少了这些角标。以后随时可以到“系统设置 → 隐私与安全性 → 辅助功能”里关掉。
+            """)
+        alert.addButton(withTitle: L("Continue", "继续"))
+        alert.addButton(withTitle: L("Not Now", "以后再说"))
+        if alert.runModal() == .alertFirstButtonReturn { Badges.requestAccess() }
+    }
+
     private func showError(_ title: String, _ detail: String) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
