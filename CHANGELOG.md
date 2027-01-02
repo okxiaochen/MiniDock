@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.3 — 2027-01-02
+
 - Quit is now the last item when you right-click an app, and it names the app. In small folders, MiniDock’s own options moved into a MiniDock submenu, so the menu is much shorter.
 
 中文：
